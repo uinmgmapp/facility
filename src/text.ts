@@ -1,6 +1,13 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  qty: 'Quantity', stock: 'Stock', stockItems: 'Items', newItem: 'New item', itemName: 'Item name', itemNameTh: 'Item name (Thai)', variant: 'Size or colour', variantHelp: 'Make one item per size, for example Polo shirt M and Polo shirt L.',
+  category: 'Category', cUniform: 'Uniform', cStationery: 'Stationery', cCleaning: 'Cleaning', unit: 'Unit', minQty: 'Minimum', minHelp: 'Shows as low stock when the total across stores reaches this number. 0 turns it off.',
+  canRequest: 'Staff can request it', inactive: 'Not in use', onHand: 'In stock', byStore: 'By store', receive: 'Receive', handOut: 'Hand out', countIt: 'Count', moveStore: 'Move',
+  store: 'Store', fromStore: 'From store', toStore: 'To store', counted: 'Number counted', countWhy: 'Why it is different', countSaved: 'Count saved', countSame: 'The count matches.',
+  srWaiting: 'Supply requests waiting', srRecent: 'Recent supply requests', srPending: 'Waiting', srIssued: 'Handed out', srRejected: 'Turned down', srCancelled: 'Cancelled',
+  reason: 'Reason', reasonHelp: 'Needed only to turn the request down.', turnDown: 'Turn down', lowStock: 'Low stock', noItems: 'No items yet. Add polo shirts by size, stationery and other supplies.',
+  recentMoves: 'Recent stock in and out', mvIn: 'Received', mvOut: 'Out', mvIssue: 'Handed out', mvAdjust: 'Count', mvTransfer: 'Moved',
   jobMadeNow: 'Saved. The plan is due, so its job is ready in the field app now.', autoCode: 'Leave blank to number it for you.', visitors: 'Visitors', keys: 'Keys and cards', patrols: 'Patrols',
   vExpected: 'Expected', vIn: 'In the building', vOut: 'Left', vCancelled: 'Cancelled', newVisitor: 'Add visitor', walkIn: 'Check in now',
   vName: 'Visitor name', company: 'Company', phone: 'Phone', purpose: 'Purpose of visit', host: 'Host', visitDate: 'Date',
@@ -32,6 +39,13 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  qty: 'จำนวน', stock: 'พัสดุ', stockItems: 'รายการ', newItem: 'รายการใหม่', itemName: 'ชื่อรายการ', itemNameTh: 'ชื่อรายการ (ไทย)', variant: 'ขนาดหรือสี', variantHelp: 'สร้างหนึ่งรายการต่อหนึ่งขนาด เช่น เสื้อโปโล M และเสื้อโปโล L',
+  category: 'หมวด', cUniform: 'เครื่องแบบ', cStationery: 'เครื่องเขียน', cCleaning: 'อุปกรณ์ทำความสะอาด', unit: 'หน่วย', minQty: 'ขั้นต่ำ', minHelp: 'แสดงว่าใกล้หมดเมื่อยอดรวมทุกคลังถึงจำนวนนี้ 0 คือปิด',
+  canRequest: 'พนักงานขอเบิกได้', inactive: 'ไม่ใช้งาน', onHand: 'คงเหลือ', byStore: 'ตามคลัง', receive: 'รับเข้า', handOut: 'จ่ายออก', countIt: 'ตรวจนับ', moveStore: 'ย้ายคลัง',
+  store: 'คลัง', fromStore: 'จากคลัง', toStore: 'ไปคลัง', counted: 'จำนวนที่นับได้', countWhy: 'เหตุที่ไม่ตรง', countSaved: 'บันทึกการนับแล้ว', countSame: 'จำนวนตรงกัน',
+  srWaiting: 'คำขอเบิกที่รอ', srRecent: 'คำขอเบิกล่าสุด', srPending: 'รอ', srIssued: 'จ่ายแล้ว', srRejected: 'ไม่อนุมัติ', srCancelled: 'ยกเลิก',
+  reason: 'เหตุผล', reasonHelp: 'ต้องระบุเมื่อไม่อนุมัติเท่านั้น', turnDown: 'ไม่อนุมัติ', lowStock: 'ใกล้หมด', noItems: 'ยังไม่มีรายการ เพิ่มเสื้อโปโลตามขนาด เครื่องเขียน และพัสดุอื่น',
+  recentMoves: 'การรับจ่ายล่าสุด', mvIn: 'รับเข้า', mvOut: 'จ่ายออก', mvIssue: 'จ่ายให้พนักงาน', mvAdjust: 'ตรวจนับ', mvTransfer: 'ย้ายคลัง',
   jobMadeNow: 'บันทึกแล้ว แผนนี้ถึงกำหนด จึงสร้างงานในแอปภาคสนามให้ทันที', autoCode: 'เว้นว่างเพื่อให้ระบบกำหนดรหัส', visitors: 'ผู้มาติดต่อ', keys: 'กุญแจและบัตร', patrols: 'การตรวจตรา',
   vExpected: 'นัดไว้', vIn: 'อยู่ในอาคาร', vOut: 'ออกแล้ว', vCancelled: 'ยกเลิก', newVisitor: 'เพิ่มผู้มาติดต่อ', walkIn: 'ลงทะเบียนเข้าเลย',
   vName: 'ชื่อผู้มาติดต่อ', company: 'บริษัท', phone: 'โทรศัพท์', purpose: 'วัตถุประสงค์', host: 'ผู้ที่มาพบ', visitDate: 'วันที่',

@@ -35,8 +35,17 @@ type Route = { id: string; site_id: string; site_code: string; site_name: string
 type Round = { route_id: string; route_name: string; site_id: string; site_code: string; site_name: string; round_at: string; starts: string; ends: string; total: number; scanned: number; state: 'done' | 'missed' | 'now' | 'later' };
 type Scan = { id: string; checkpoint_code: string; checkpoint_name: string; site_id: string; employee_name: string; scanned_at: string; device_time: string | null };
 type Emp = { id: string; full_name: string };
+type StockItem = { id: string; code: string; name: string; name_th: string | null; category: string; variant: string | null; unit: string; min_qty: number;
+  can_request: boolean; active: boolean; note: string | null; on_hand: number | null };
+type StockLevel = { item_id: string; site_id: string; site_code: string; on_hand: number };
+type SRLine = { id: string; item_id: string; code: string; name: string; name_th: string | null; variant: string | null; unit: string; qty: number; issued_qty: number };
+type StockReq = { id: string; ref: string; employee_id: string; employee_name: string | null; site_id: string; site_code: string; status: string; note: string | null;
+  reason: string | null; created_at: string; handled_by_name: string | null; handled_at: string | null; lines: SRLine[] };
+type StockMove = { id: string; item_name: string; variant: string | null; site_id: string; site_code: string; qty: number; kind: string; employee_name: string | null;
+  request_ref: string | null; note: string | null; created_by_name: string | null; created_at: string };
+type LowItem = { item_id: string; code: string; name: string; variant: string | null; unit: string; min_qty: number; on_hand: number };
 
-const TABS = ['dashboard', 'work', 'sites', 'equipment', 'plans', 'jobs', 'visitors', 'keys', 'patrols'] as const;
+const TABS = ['dashboard', 'work', 'sites', 'equipment', 'plans', 'jobs', 'visitors', 'keys', 'patrols', 'stock'] as const;
 const SIDE: readonly string[] = ['dashboard', 'work'];
 type Tab = typeof TABS[number];
 const OPEN = ['open', 'in_progress', 'on_hold'];
@@ -47,6 +56,7 @@ let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? lo
 let fsites: FSite[] = [], equip: Equip[] = [], plans: Plan[] = [], checklists: Checklist[] = [], jobs: Job[] = [], people: Person[] = [];
 let siteOpen: FSite | null = null;
 let visitors: Visitor[] = [], keys: KeyItem[] = [], leaverKeys: LeaverKey[] = [], cps: Checkpoint[] = [], routes: Route[] = [], rounds: Round[] = [], scans: Scan[] = [], emps: Emp[] = [];
+let stockItems: StockItem[] = [], stockLevels: StockLevel[] = [], stockReqs: StockReq[] = [], stockMoves: StockMove[] = [], lowStock: LowItem[] = [];
 let vDay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 let q = '', siteFilter = '';
 
@@ -82,7 +92,7 @@ async function start() {
 
 async function loadAll() {
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em] = await Promise.all([
+  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo] = await Promise.all([
     sb.rpc('fac_sites'),
     sb.from('assets').select('id, code, name, name_th, site_id, site_name, location, make, model, serial_no, criticality, status, asset_type, group_code')
       .eq('group_code', 'GA').neq('status', 'retired').order('code').limit(5000),
@@ -98,8 +108,14 @@ async function loadAll() {
     sb.rpc('patrol_today'),
     sb.from('patrol_scans').select('id, checkpoint_code, checkpoint_name, site_id, employee_name, scanned_at, device_time').order('scanned_at', { ascending: false }).limit(50),
     sb.rpc('fac_staff'),
+    sb.from('stock_items').select('*').order('category').order('name').order('variant'),
+    sb.from('stock_levels').select('item_id, site_id, site_code, on_hand'),
+    sb.from('stock_requests').select('*').or(`status.eq.pending,created_at.gte.${since}`).order('created_at', { ascending: false }).limit(500),
+    sb.from('stock_moves').select('id, item_name, variant, site_id, site_code, qty, kind, employee_name, request_ref, note, created_by_name, created_at').order('created_at', { ascending: false }).limit(100),
+    sb.rpc('stock_low'),
   ]);
-  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc]) if (r.error) throw r.error;
+  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo]) if (r.error) throw r.error;
+  stockItems = si.data as StockItem[]; stockLevels = sl.data as StockLevel[]; stockReqs = sr.data as StockReq[]; stockMoves = sm.data as StockMove[]; lowStock = lo.data as LowItem[];
   visitors = vi.data as Visitor[]; keys = ky.data as KeyItem[]; leaverKeys = lk.data as LeaverKey[]; cps = cp.data as Checkpoint[];
   routes = ro.data as Route[]; rounds = rd.data as Round[]; scans = sc.data as Scan[]; emps = (em.data ?? []) as Emp[];
   fsites = s.data as FSite[]; equip = e.data as Equip[]; plans = p.data as Plan[]; checklists = c.data as Checklist[]; jobs = j.data as Job[]; people = pp.data as Person[];
@@ -108,19 +124,19 @@ async function loadAll() {
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const waiting = toCheck().length;
+  const waiting = toCheck().length + stockReqs.filter((r) => r.status === 'pending').length;
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'facility', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
-      : tab === 'patrols' ? editCheckpoint() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
-      : tab === 'patrols' ? tx('newCheckpoint') : t('newJob')))],
+      : tab === 'patrols' ? editCheckpoint() : tab === 'stock' ? editItem() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
+      : tab === 'patrols' ? tx('newCheckpoint') : tab === 'stock' ? tx('newItem') : t('newJob')))],
     tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   mount(view, siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
     : tab === 'equipment' ? equipmentView() : tab === 'plans' ? plansView() : tab === 'visitors' ? visitorsView() : tab === 'keys' ? keysView()
-    : tab === 'patrols' ? patrolsView() : jobsView());
+    : tab === 'patrols' ? patrolsView() : tab === 'stock' ? stockView() : jobsView());
 }
 
 // ---------- dashboard ----------
@@ -138,7 +154,9 @@ function dashboardView() {
       kpi(equip.length, tx('kpiEquip'), '', () => goTab('equipment')),
       kpi(visitors.filter((v) => v.status === 'in').length, tx('kpiVisitors'), '', () => goTab('visitors')),
       kpi(rounds.filter((r) => r.state === 'missed').length, tx('kpiMissed'), rounds.some((r) => r.state === 'missed') ? 'red' : '', () => goTab('patrols')),
-      kpi(leaverKeys.length, tx('kpiLeaverKeys'), leaverKeys.length ? 'red' : '', () => goTab('keys'))),
+      kpi(leaverKeys.length, tx('kpiLeaverKeys'), leaverKeys.length ? 'red' : '', () => goTab('keys')),
+      kpi(stockReqs.filter((r) => r.status === 'pending').length, tx('srWaiting'), '', () => goTab('stock')),
+      kpi(lowStock.length, tx('lowStock'), lowStock.length ? 'red' : '', () => goTab('stock'))),
     h('div', { class: 'banner info' }, tx('movedHelp')),
     busy.length ? card(tx('sites'), siteList(busy), { flush: true }) : null,
     over.length ? card(`${tx('overdueJobs')} (${over.length})`, jobList(over), { flush: true }) : null,
@@ -149,8 +167,11 @@ function dashboardView() {
 function workView() {
   const chk = toCheck(), over = jobs.filter(isOver), un = jobs.filter((j) => OPEN.includes(j.status) && !j.assignee_id);
   const missed = rounds.filter((r) => r.state === 'missed');
-  if (!chk.length && !over.length && !un.length && !missed.length && !leaverKeys.length) return h('div', { class: 'empty' }, tx('allClear'));
+  const srs = stockReqs.filter((r) => r.status === 'pending');
+  if (!chk.length && !over.length && !un.length && !missed.length && !leaverKeys.length && !srs.length && !lowStock.length) return h('div', { class: 'empty' }, tx('allClear'));
   return [
+    srs.length ? card(`${tx('srWaiting')} (${srs.length})`, stockRequestList(srs), { flush: true }) : null,
+    lowStock.length ? card(`${tx('lowStock')} (${lowStock.length})`, h('ul', { class: 'list' }, lowStock.map((l) => h('li', { class: 'r', onclick: () => goTab('stock') }, h('div', { class: 'grow' }, iname(l)), h('span', { class: 'pill red' }, `${l.on_hand} / ${l.min_qty}`)))), { flush: true }) : null,
     missed.length ? card(`${tx('missedRounds')} (${missed.length})`, roundList(missed), { flush: true }) : null,
     leaverKeys.length ? card(`${tx('leaverKeys')} (${leaverKeys.length})`, leaverKeyList(), { flush: true }) : null,
     chk.length ? card(`${tx('toCheck')} (${chk.length})`, jobList(chk), { flush: true }) : null,
@@ -673,6 +694,127 @@ async function printCheckpoints(list: Checkpoint[]) {
   printNodes(await Promise.all(list.map(async (c) => h('div', { class: 'cpprint' },
     h('div', { class: 'cp-site' }, `${c.site_code} · ${c.site_name}`), await qrImg('CP:' + c.code, 'cp-qr'),
     h('div', { class: 'cp-name' }, c.name), h('div', { class: 'cp-code' }, c.code), c.location ? h('div', { class: 'cp-loc' }, c.location) : null))));
+}
+
+// ---------- stock ----------
+const CATS: [string, TKey][] = [['uniform', 'cUniform'], ['stationery', 'cStationery'], ['cleaning', 'cCleaning'], ['other', 'kOther']];
+const catLabel = (c: string) => tx(CATS.find(([k]) => k === c)?.[1] ?? 'kOther');
+const iname = (i: { name: string; name_th?: string | null; variant?: string | null }) => `${lang === 'th' && i.name_th ? i.name_th : i.name}${i.variant ? ' · ' + i.variant : ''}`;
+const srPill = (s: string) => h('span', { class: `pill ${s === 'pending' ? 'amb' : s === 'issued' ? 'grn' : s === 'rejected' ? 'red' : ''}` },
+  tx(({ pending: 'srPending', issued: 'srIssued', rejected: 'srRejected', cancelled: 'srCancelled' } as Record<string, TKey>)[s] ?? 'srPending'));
+const lowSet = () => new Set(lowStock.map((l) => l.item_id));
+
+function stockRequestList(list: StockReq[]) {
+  return h('ul', { class: 'list' }, list.map((r) => h('li', { class: 'r', onclick: () => showStockReq(r) },
+    h('div', { class: 'grow' }, h('div', null, h('b', null, r.employee_name ?? ''), ` · ${r.lines.map((l) => `${iname(l)} × ${l.qty}`).join(', ')}`),
+      h('div', { class: 'xs mut' }, [r.ref, r.site_code, fmtDateTime(r.created_at, lang), r.note].filter(Boolean).join(' · '))),
+    srPill(r.status))));
+}
+
+function stockView() {
+  const ql = q.toLowerCase(), low = lowSet();
+  const its = stockItems.filter((i) => (!ql || [i.code, i.name, i.name_th, i.variant].some((x) => x && x.toLowerCase().includes(ql))));
+  const lv = (id: string) => stockLevels.filter((l) => l.item_id === id && (!siteFilter || l.site_id === siteFilter));
+  const pend = stockReqs.filter((r) => r.status === 'pending' && (!siteFilter || r.site_id === siteFilter));
+  const done = stockReqs.filter((r) => r.status !== 'pending' && (!siteFilter || r.site_id === siteFilter)).slice(0, 30);
+  return [searchBar(true),
+    pend.length ? card(`${tx('srWaiting')} (${pend.length})`, stockRequestList(pend), { flush: true }) : null,
+    lowStock.length ? card(`${tx('lowStock')} (${lowStock.length})`, h('ul', { class: 'list' }, lowStock.map((l) => h('li', null,
+      h('div', { class: 'grow' }, h('span', { class: 'ref' }, l.code), ' ', iname(l)),
+      h('span', { class: 'pill red' }, `${l.on_hand} / ${tx('minQty').toLowerCase()} ${l.min_qty}`)))), { flush: true }) : null,
+    card(`${tx('stockItems')} (${its.length})`, its.length ? h('div', { class: 'tw' }, h('table', { class: 't' },
+      h('thead', null, h('tr', null, [t('code'), tx('itemName'), tx('category'), tx('onHand'), tx('byStore'), ''].map((x) => h('th', null, x)))),
+      h('tbody', null, its.map((i) => { const ls = lv(i.id); const tot = siteFilter ? ls.reduce((a, l) => a + l.on_hand, 0) : (i.on_hand ?? 0);
+        return h('tr', null,
+          h('td', null, h('span', { class: 'ref' }, i.code), i.active ? null : h('div', { class: 'xs mut' }, tx('inactive'))),
+          h('td', null, iname(i), h('div', { class: 'xs mut' }, i.unit)),
+          h('td', { class: 'sm' }, catLabel(i.category)),
+          h('td', { class: low.has(i.id) ? 'bad' : '' }, h('b', null, String(tot)), i.min_qty ? h('div', { class: 'xs mut' }, `${tx('minQty')} ${i.min_qty}`) : null),
+          h('td', { class: 'xs' }, ls.filter((l) => l.on_hand).map((l) => `${l.site_code}: ${l.on_hand}`).join(' · ')),
+          h('td', null, h('div', { class: 'row' },
+            h('button', { class: 'btn sm p', onclick: () => stockMove(i, 'in') }, tx('receive')),
+            h('button', { class: 'btn sm', onclick: () => stockMove(i, 'give') }, tx('handOut')),
+            h('button', { class: 'btn sm ghost', onclick: () => stockMove(i, 'count') }, tx('countIt')),
+            h('button', { class: 'btn sm ghost', onclick: () => stockMove(i, 'move') }, tx('moveStore')),
+            h('button', { class: 'btn sm ghost', onclick: () => editItem(i) }, t('edit')))));
+      })))) : h('div', { class: 'empty' }, tx('noItems')), { flush: true }),
+    done.length ? card(tx('srRecent'), stockRequestList(done), { flush: true }) : null,
+    stockMoves.length ? card(tx('recentMoves'), h('ul', { class: 'list' }, stockMoves.filter((m) => !siteFilter || m.site_id === siteFilter).slice(0, 40).map((m) => h('li', null,
+      h('div', { class: 'grow' }, h('div', null, `${iname({ name: m.item_name, variant: m.variant })} `, h('b', { class: m.qty > 0 ? '' : 'mut' }, (m.qty > 0 ? '+' : '') + m.qty)),
+        h('div', { class: 'xs mut' }, [tx(({ in: 'mvIn', out: 'mvOut', issue: 'mvIssue', adjust: 'mvAdjust', transfer: 'mvTransfer' } as Record<string, TKey>)[m.kind] ?? 'mvIn'),
+          m.site_code, m.employee_name, m.request_ref, m.note, m.created_by_name].filter(Boolean).join(' · '))),
+      h('span', { class: 'xs mut' }, fmtDateTime(m.created_at, lang))))), { flush: true }) : null];
+}
+
+function editItem(i?: StockItem) {
+  const f = {
+    code: h('input', { value: i?.code ?? '', required: true, autocapitalize: 'characters' }), name: h('input', { value: i?.name ?? '', required: true }),
+    name_th: h('input', { value: i?.name_th ?? '' }), variant: h('input', { value: i?.variant ?? '', placeholder: 'S, M, L, XL' }),
+    category: h('select', null, CATS.map(([k, l]) => opt(k, tx(l), k === (i?.category ?? 'stationery')))), unit: h('input', { value: i?.unit ?? 'pcs' }),
+    min_qty: h('input', { type: 'number', min: 0, value: i?.min_qty ?? 0 }), note: h('input', { value: i?.note ?? '' }),
+  };
+  const canReq = h('input', { type: 'checkbox', checked: i ? i.can_request : true }), active = h('input', { type: 'checkbox', checked: i ? i.active : true });
+  const { close } = sheet(i ? `${t('edit')} · ${i.code}` : tx('newItem'), [
+    h('div', { class: 'fg' }, field(t('code'), f.code), field(tx('itemName'), f.name), field(tx('itemNameTh'), f.name_th), field(tx('variant'), f.variant, { help: tx('variantHelp') }),
+      field(tx('category'), f.category), field(tx('unit'), f.unit), field(tx('minQty'), f.min_qty, { help: tx('minHelp') }), field(t('note'), f.note),
+      h('label', { class: 'fl chkline' }, canReq, ' ', tx('canRequest')), h('label', { class: 'fl chkline' }, active, ' ', t('active')))] as Node[],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await mfa())) return;
+    const p: Record<string, unknown> = { id: i?.id ?? '', can_request: canReq.checked, active: active.checked };
+    for (const [k, el] of Object.entries(f)) p[k] = el.value.trim();
+    try { await rpc('stock_item_save', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+function stockMove(i: StockItem, kind: 'in' | 'give' | 'count' | 'move') {
+  const store = h('select', { required: true }, fsites.map((s) => opt(s.id, `${s.code} · ${sname(s)}`, s.id === siteFilter)));
+  const to = h('select', null, fsites.map((s) => opt(s.id, `${s.code} · ${sname(s)}`)));
+  const qty = h('input', { type: 'number', min: kind === 'count' ? 0 : 1, required: true }), note = h('input');
+  const who = h('select', { required: true }, opt('', '—', true), emps.map((e) => opt(e.id, e.full_name)));
+  const have = h('div', { class: 'xs mut' });
+  const showHave = () => { const l = stockLevels.find((x) => x.item_id === i.id && x.site_id === store.value); have.textContent = `${tx('onHand')}: ${l?.on_hand ?? 0}`; };
+  store.addEventListener('change', showHave); showHave();
+  const title = { in: tx('receive'), give: tx('handOut'), count: tx('countIt'), move: tx('moveStore') }[kind];
+  const { close } = sheet(`${title} · ${iname(i)}`, [h('div', { class: 'fg' },
+    field(kind === 'move' ? tx('fromStore') : tx('store'), store), kind === 'move' ? field(tx('toStore'), to) : null, kind === 'give' ? field(tx('giveTo'), who) : null,
+    field(kind === 'count' ? tx('counted') : tx('qty'), qty), field(kind === 'count' ? tx('countWhy') : t('note'), note)), have] as Node[],
+  [h('button', { type: 'submit', class: 'btn p' }, title)], async () => {
+    if (!(await mfa())) return;
+    const n = Number(qty.value);
+    try {
+      if (kind === 'in') await rpc('stock_receive', { p_item: i.id, p_site: store.value, p_qty: n, p_note: note.value });
+      else if (kind === 'count') { const d = await rpc<number>('stock_count', { p_item: i.id, p_site: store.value, p_counted: n, p_note: note.value });
+        toast(d ? `${tx('countSaved')} (${d > 0 ? '+' : ''}${d})` : tx('countSame')); }
+      else if (kind === 'move') await rpc('stock_transfer', { p_item: i.id, p_from: store.value, p_to: to.value, p_qty: n, p_note: note.value });
+      else { const id = crypto.randomUUID();
+        await rpc('stock_request', { p: { id, employee_id: who.value, site_id: store.value, note: note.value, lines: [{ item_id: i.id, qty: n }] } });
+        await rpc('stock_issue', { p_id: id, p_lines: null, p_note: null }); }
+      close(); if (kind !== 'count') toast(tx('saved')); await refresh();
+    } catch { /* shown */ }
+  });
+}
+
+function showStockReq(r: StockReq) {
+  const qtys = new Map<string, HTMLInputElement>();
+  const pending = r.status === 'pending';
+  const lines = h('ul', { class: 'list' }, r.lines.map((l) => {
+    const have = stockLevels.find((x) => x.item_id === l.item_id && x.site_id === r.site_id)?.on_hand ?? 0;
+    const inp = h('input', { type: 'number', min: 0, max: l.qty, value: Math.min(l.qty, Math.max(0, have)), class: 'qtyin' }) as HTMLInputElement; qtys.set(l.id, inp);
+    return h('li', null, h('div', { class: 'grow' }, h('div', null, iname(l), ` × ${l.qty}`),
+      h('div', { class: 'xs mut' }, pending ? `${tx('onHand')}: ${have}` : `${tx('srIssued')}: ${l.issued_qty}`)), pending ? inp : null);
+  }));
+  const note = h('input'), reason = h('input');
+  const { close } = sheet(`${r.ref} · ${r.employee_name ?? ''}`, [
+    h('div', { class: 'row' }, srPill(r.status), h('span', { class: 'sm mut' }, `${r.site_code} · ${fmtDateTime(r.created_at, lang)}`)),
+    r.note ? h('div', { class: 'sm' }, r.note) : null, r.reason ? h('div', { class: 'sm' }, `${tx('reason')}: ${r.reason}`) : null,
+    r.handled_by_name ? h('div', { class: 'xs mut' }, `${r.handled_by_name} · ${fmtDateTime(r.handled_at!, lang)}`) : null,
+    lines,
+    pending ? h('div', { class: 'fg' }, field(t('note'), note), field(tx('reason'), reason, { help: tx('reasonHelp') })) : null,
+  ] as Node[], pending ? [
+    h('button', { type: 'button', class: 'btn d', onclick: async () => { if (!(await mfa())) return; try { await rpc('stock_reject', { p_id: r.id, p_reason: reason.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('turnDown')),
+    h('button', { type: 'button', class: 'btn p', onclick: async () => { if (!(await mfa())) return;
+      try { await rpc('stock_issue', { p_id: r.id, p_lines: [...qtys].map(([id, el]) => ({ id, qty: Number(el.value) })), p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('handOut')),
+  ] as Node[] : []);
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));
