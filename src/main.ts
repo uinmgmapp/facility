@@ -130,8 +130,8 @@ function render() {
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
-      : tab === 'patrols' ? editCheckpoint() : tab === 'stock' ? editItem() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
-      : tab === 'patrols' ? tx('newCheckpoint') : tab === 'stock' ? tx('newItem') : t('newJob')))],
+      : tab === 'patrols' ? (pTab === 'routes' ? editRoute() : editCheckpoint()) : tab === 'stock' ? editItem() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
+      : tab === 'patrols' ? (pTab === 'routes' ? tx('newRoute') : tx('newCheckpoint')) : tab === 'stock' ? tx('newItem') : t('newJob')))],
     tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   mount(view, siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
@@ -629,25 +629,34 @@ function roundList(list: Round[]) {
 }
 const DAYS: [number, TKey][] = [[1, 'mon'], [2, 'tue'], [3, 'wed'], [4, 'thu'], [5, 'fri'], [6, 'sat'], [7, 'sun']];
 
+type PTab = 'today' | 'routes' | 'checkpoints' | 'scans';
+let pTab: PTab = 'today';
+/** Patrols has its own tabs inside the page: today's rounds, routes, checkpoints, recent scans. */
 function patrolsView() {
   const site = siteFilter;
   const rd = rounds.filter((r) => !site || r.site_id === site), cp = cps.filter((c) => !site || c.site_id === site), ro = routes.filter((r) => !site || r.site_id === site);
   const sc = scans.filter((s) => !site || s.site_id === site);
-  return [searchBar(true),
-    card(`${tx('today')} (${rd.length})`, rd.length ? roundList(rd) : h('div', { class: 'empty' }, tx('noRounds')), { flush: true }),
-    card(`${tx('routes')} (${ro.length})`, ro.length ? h('ul', { class: 'list' }, ro.map((r) => h('li', { class: 'r', onclick: () => editRoute(r) },
+  const tabs: [PTab, string, number][] = [['today', tx('today'), rd.length], ['routes', tx('routes'), ro.length], ['checkpoints', tx('checkpoints'), cp.length], ['scans', tx('recentScans'), sc.length]];
+  const strip = h('div', { class: 'ptabs' }, tabs.map(([k, l, n]) => h('button', { class: pTab === k ? 'on' : '', onclick: () => { pTab = k; render(); } }, l, h('span', { class: 'n' }, String(n)))));
+  const body = pTab === 'today'
+    ? card(null, rd.length ? roundList(rd) : h('div', { class: 'empty' }, tx('noRounds')), { flush: true })
+    : pTab === 'routes'
+    ? card(null, ro.length ? h('ul', { class: 'list' }, ro.map((r) => h('li', { class: 'r', onclick: () => editRoute(r) },
       h('div', { class: 'grow' }, h('div', null, h('b', null, r.name), ` · ${r.site_code}`, r.active ? null : [' ', h('span', { class: 'pill' }, '—')]),
         h('div', { class: 'xs mut' }, [`${r.checkpoints.length} ${tx('checkpoints').toLowerCase()}`, r.times.join(', '),
           DAYS.filter(([n]) => r.days.includes(n)).map(([, k]) => tx(k)).join(' '), `${r.window_min} min`].join(' · ')))))) : h('div', { class: 'empty' }, t('nothing')), {
-      flush: true, acts: [h('button', { class: 'btn sm', onclick: () => editRoute() }, '+ ' + tx('newRoute'))] }),
-    card(`${tx('checkpoints')} (${cp.length})`, cp.length ? h('ul', { class: 'list' }, cp.map((c) => h('li', { class: 'r', onclick: () => editCheckpoint(c) },
+      flush: true, acts: [h('button', { class: 'btn sm', onclick: () => editRoute() }, '+ ' + tx('newRoute'))] })
+    : pTab === 'checkpoints'
+    ? [card(null, cp.length ? h('ul', { class: 'list' }, cp.map((c) => h('li', { class: 'r', onclick: () => editCheckpoint(c) },
       h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, c.code), ' ', c.name, c.active ? null : [' ', h('span', { class: 'pill' }, '—')]),
         h('div', { class: 'xs mut' }, [c.site_code, c.location].filter(Boolean).join(' · ')))))) : h('div', { class: 'empty' }, tx('noCheckpoints')), {
-      flush: true, acts: cp.length ? [h('button', { class: 'btn sm', onclick: () => printCheckpoints(cp.filter((c) => c.active)) }, tx('printQr'))] : [] }),
-    h('div', { class: 'mut sm' }, tx('scanHelp')),
-    sc.length ? card(tx('recentScans'), h('ul', { class: 'list' }, sc.map((s) => h('li', null,
+      flush: true, acts: [cp.length ? h('button', { class: 'btn sm', onclick: () => printCheckpoints(cp.filter((c) => c.active)) }, tx('printQr')) : null,
+        h('button', { class: 'btn sm', onclick: () => editCheckpoint() }, '+ ' + tx('newCheckpoint'))].filter(Boolean) as Node[] }),
+      h('div', { class: 'mut sm' }, tx('scanHelp'))]
+    : card(null, sc.length ? h('ul', { class: 'list' }, sc.map((s) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, s.checkpoint_code), ` ${s.checkpoint_name}`), h('div', { class: 'xs mut' }, s.employee_name)),
-      h('span', { class: 'xs mut' }, fmtDateTime(s.device_time ?? s.scanned_at, lang))))), { flush: true }) : null];
+      h('span', { class: 'xs mut' }, fmtDateTime(s.device_time ?? s.scanned_at, lang))))) : h('div', { class: 'empty' }, t('nothing')), { flush: true });
+  return [searchBar(true), strip, body];
 }
 
 function editCheckpoint(c?: Checkpoint) {

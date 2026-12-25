@@ -32,3 +32,7 @@ td.bad{color:var(--red);font-weight:600}
   .cp-loc{font-size:8pt}
 }
 .qtyin{width:80px}
+.ptabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 12px;overflow-x:auto}
+.ptabs button{border:0;background:none;padding:8px 12px;font:inherit;font-size:13px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.ptabs button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
+.ptabs .n{font:500 10.5px var(--f-mono);background:var(--line);color:var(--mut);border-radius:8px;padding:0 6px}
