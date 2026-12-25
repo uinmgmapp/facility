@@ -9,6 +9,8 @@ import { shell, card, field, sheet } from './shared/shell';
 import { navGroups } from './shared/nav';
 import { tx, type TKey } from './text';
 import QRCode from 'qrcode';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
 type FSite = { id: string; code: string; name: string; name_th: string | null; site_type: string | null; status: string; equipment: number;
   open_jobs: number; overdue: number; to_check: number; next_due: string | null; last_done: string | null; plans: number };
@@ -55,6 +57,13 @@ let me: Whoami;
 let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'dashboard';
 let fsites: FSite[] = [], equip: Equip[] = [], plans: Plan[] = [], checklists: Checklist[] = [], jobs: Job[] = [], people: Person[] = [];
 let siteOpen: FSite | null = null;
+type SiteDet = { id: string; code: string; name: string; name_th: string | null; site_type: string | null; status: string; active: boolean; unit_name: string | null;
+  address: string | null; province: string | null; postcode: string | null; country: string | null; lat: number | null; lng: number | null;
+  criticality: string | null; manager_id: string | null; manager_name: string | null; description: string | null; ownership: string | null; landlord: string | null;
+  lease_end: string | null; floor_area: number | null; floors: string | null; people_count: number | null; hours: string | null; measures: string[];
+  last_drill: string | null; last_inspection: string | null; contacts: { name: string; role: string; phone: string }[]; notes: string | null;
+  visitors_in: number; keys_out: number; checkpoints: number };
+let sdet: SiteDet[] = [];
 let visitors: Visitor[] = [], keys: KeyItem[] = [], leaverKeys: LeaverKey[] = [], cps: Checkpoint[] = [], routes: Route[] = [], rounds: Round[] = [], scans: Scan[] = [], emps: Emp[] = [];
 let stockItems: StockItem[] = [], stockLevels: StockLevel[] = [], stockReqs: StockReq[] = [], stockMoves: StockMove[] = [], lowStock: LowItem[] = [];
 let vDay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -92,7 +101,7 @@ async function start() {
 
 async function loadAll() {
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo] = await Promise.all([
+  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo, sd] = await Promise.all([
     sb.rpc('fac_sites'),
     sb.from('assets').select('id, code, name, name_th, site_id, site_name, location, make, model, serial_no, criticality, status, asset_type, group_code')
       .eq('group_code', 'GA').neq('status', 'retired').order('code').limit(5000),
@@ -113,8 +122,10 @@ async function loadAll() {
     sb.from('stock_requests').select('*').or(`status.eq.pending,created_at.gte.${since}`).order('created_at', { ascending: false }).limit(500),
     sb.from('stock_moves').select('id, item_name, variant, site_id, site_code, qty, kind, employee_name, request_ref, note, created_by_name, created_at').order('created_at', { ascending: false }).limit(100),
     sb.rpc('stock_low'),
+    sb.rpc('fac_site_details'),
   ]);
-  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo]) if (r.error) throw r.error;
+  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo, sd]) if (r.error) throw r.error;
+  sdet = sd.data as SiteDet[];
   stockItems = si.data as StockItem[]; stockLevels = sl.data as StockLevel[]; stockReqs = sr.data as StockReq[]; stockMoves = sm.data as StockMove[]; lowStock = lo.data as LowItem[];
   visitors = vi.data as Visitor[]; keys = ky.data as KeyItem[]; leaverKeys = lk.data as LeaverKey[]; cps = cp.data as Checkpoint[];
   routes = ro.data as Route[]; rounds = rd.data as Round[]; scans = sc.data as Scan[]; emps = (em.data ?? []) as Emp[];
@@ -190,12 +201,6 @@ function siteList(list: FSite[]) {
     s.overdue ? h('span', { class: 'pill red' }, `${s.overdue} ${tx('overdue')}`) : s.to_check ? h('span', { class: 'pill blu' }, `${s.to_check} ${t('wo_done')}`) : null)));
 }
 
-function sitesView() {
-  const ql = q.toLowerCase();
-  const list = fsites.filter((s) => !ql || [s.code, s.name, s.name_th, s.site_type].some((v) => v && v.toLowerCase().includes(ql)));
-  return [searchBar(), card(`${tx('sites')} (${list.length})`, list.length ? siteList(list) : h('div', { class: 'empty' }, t('nothing')), { flush: true })];
-}
-
 function siteView(s: FSite) {
   const eq = equip.filter((e) => e.site_id === s.id);
   const pl = plans.filter((p) => p.site_id === s.id || (p.asset_id && eq.some((e) => e.id === p.asset_id)));
@@ -206,12 +211,16 @@ function siteView(s: FSite) {
       h('button', { class: 'btn', onclick: () => newJob({ site_id: s.id }) }, '+ ' + t('newJob')),
       h('button', { class: 'btn', onclick: () => editPlan(undefined, { site_id: s.id }) }, '+ ' + tx('planFor'))),
     h('div', { class: 'kpis' }, kpi(s.equipment, tx('kpiEquip')), kpi(s.open_jobs, tx('kpiOpen')), kpi(s.overdue, tx('kpiOverdue'), s.overdue ? 'red' : ''),
-      kpi(s.to_check, tx('kpiCheck'), s.to_check ? 'amb' : '')),
+      kpi(s.to_check, tx('kpiCheck'), s.to_check ? 'amb' : ''),
+      kpi(sdet.find((x) => x.id === s.id)?.visitors_in ?? 0, tx('kpiVisitors'), '', () => { siteOpen = null; siteFilter = s.id; goTab('visitors'); }),
+      kpi(sdet.find((x) => x.id === s.id)?.keys_out ?? 0, tx('keysOut'), '', () => { siteOpen = null; siteFilter = s.id; goTab('keys'); }),
+      kpi(sdet.find((x) => x.id === s.id)?.checkpoints ?? 0, tx('checkpoints'), '', () => { siteOpen = null; siteFilter = s.id; goTab('patrols'); })),
     h('div', { class: 'mut sm' }, [s.site_type, `${tx('nextDue')}: ${s.next_due ? d(s.next_due) : '—'}`, `${tx('lastDone')}: ${s.last_done ? d(s.last_done) : tx('never')}`].filter(Boolean).join(' · ')),
     card(`${tx('jobsAt')} (${open.length})`, open.length ? jobList(open) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
     card(`${tx('equipAt')} (${eq.length})`, eq.length ? equipList(eq) : h('div', { class: 'empty' }, tx('noEquip')), { flush: true }),
     card(`${tx('plansAt')} (${pl.length})`, pl.length ? planTable(pl) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
     closed.length ? card(tx('recentAt'), jobList(closed), { flush: true }) : null,
+    ...(sdet.find((x) => x.id === s.id) ? siteProfileCards(sdet.find((x) => x.id === s.id)!) : []),
   ];
 }
 
@@ -824,6 +833,156 @@ function showStockReq(r: StockReq) {
     h('button', { type: 'button', class: 'btn p', onclick: async () => { if (!(await mfa())) return;
       try { await rpc('stock_issue', { p_id: r.id, p_lines: [...qtys].map(([id, el]) => ({ id, qty: Number(el.value) })), p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('handOut')),
   ] as Node[] : []);
+}
+
+// ---------- sites (like eGRC's Facility Management: overview, list, map, site details) ----------
+type STab = 'overview' | 'list' | 'map';
+let sTab: STab = 'overview';
+let sFilt = { st: 'act', type: '', crit: '' };
+const CRITS = ['Critical', 'High', 'Medium', 'Low'];
+const OWNERS = ['Owned', 'Leased', 'Co-location', 'Third-party managed', 'Shared / serviced office'];
+const MEASURES = ['Access card', 'CCTV', 'Guards', 'Visitor registration', 'Locked server room', 'Fire detection / suppression', 'UPS', 'Generator',
+  'Flood protection', 'Environmental monitoring', 'Clean desk'];
+const critKey = (c: string | null): TKey => (({ Critical: 'crCritical', High: 'crHigh', Medium: 'crMedium', Low: 'crLow' } as Record<string, TKey>)[c ?? ''] ?? 'notSet');
+const critPill = (c: string | null) => h('span', { class: `pill ${c === 'Critical' ? 'red' : c === 'High' ? 'amb' : c === 'Medium' ? 'blu' : c === 'Low' ? 'grn' : ''}` }, tx(critKey(c)));
+const ownKey = (o: string): TKey => (({ Owned: 'owOwned', Leased: 'owLeased', 'Co-location': 'owColo', 'Third-party managed': 'owThird', 'Shared / serviced office': 'owShared' } as Record<string, TKey>)[o] ?? 'notSet');
+const measKey = (m: string): TKey => (('ms' + MEASURES.indexOf(m)) as TKey);
+const hasMap = (s: SiteDet) => s.lat != null && s.lng != null;
+const gmaps = (s: SiteDet) => (hasMap(s) ? `https://www.google.com/maps?q=${encodeURIComponent(`${s.lat},${s.lng}`)}` : s.address ? `https://www.google.com/maps/search/${encodeURIComponent(s.address)}` : '');
+const daysTo = (iso: string) => Math.round((new Date(iso + 'T00:00:00Z').getTime() - new Date(new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00Z').getTime()) / 864e5);
+const drillDue = (s: SiteDet) => ['Critical', 'High'].includes(s.criticality ?? '') && s.status === 'Active' && (!s.last_drill || daysTo(s.last_drill) < -365);
+const equipAt = (id: string) => equip.filter((e) => e.site_id === id).length;
+const sdName = (s: SiteDet) => (lang === 'th' && s.name_th ? s.name_th : s.name);
+const siteTabs = () => h('div', { class: 'ptabs' }, ([['overview', tx('overview')], ['list', tx('sites')], ['map', tx('map')]] as [STab, string][])
+  .map(([k, l]) => h('button', { class: sTab === k ? 'on' : '', onclick: () => { sTab = k; render(); } }, l)));
+const openSite = (id: string) => { const f = fsites.find((x) => x.id === id); if (f) { siteOpen = f; render(); } else toast(tx('siteClosed')); };
+
+function sitesView() {
+  return [siteTabs(), ...(sTab === 'overview' ? siteOverview() : sTab === 'map' ? [siteMapCard('520px', sdet.filter((s) => s.status !== 'Closed'))] : siteListView())];
+}
+
+function siteOverview() {
+  const ss = sdet.filter((s) => s.status !== 'Closed');
+  const lease = ss.filter((s) => s.lease_end && daysTo(s.lease_end) <= 180);
+  const att: [SiteDet, string, string][] = [
+    ...ss.filter((s) => !hasMap(s)).map((s) => [s, tx('noMapLoc'), ''] as [SiteDet, string, string]),
+    ...lease.map((s) => [s, `${tx('leaseEnds')} ${d(s.lease_end)}`, 'amb'] as [SiteDet, string, string]),
+    ...ss.filter(drillDue).map((s) => [s, tx('drillOverdue'), 'red'] as [SiteDet, string, string])];
+  return [
+    h('div', { class: 'kpis' },
+      kpi(ss.filter((s) => s.status === 'Active').length, tx('sitesInUse'), '', () => { sTab = 'list'; render(); }),
+      kpi(ss.filter((s) => ['Critical', 'High'].includes(s.criticality ?? '')).length, tx('critHigh')),
+      kpi(equip.filter((e) => e.site_id).length, tx('equipLocated')),
+      kpi(ss.filter((s) => !hasMap(s)).length, tx('noMapCount')),
+      kpi(lease.length, tx('leases180'), lease.length ? 'amb' : ''),
+      kpi(ss.filter(drillDue).length, tx('drillsDue'), ss.some(drillDue) ? 'red' : '')),
+    siteMapCard('340px', ss),
+    card(tx('needsAttention'), att.length ? h('ul', { class: 'list' }, att.map(([s, txt, c]) => h('li', { class: 'r', onclick: () => openSite(s.id) },
+      h('div', { class: 'grow' }, h('span', { class: 'ref' }, s.code), ' ', sdName(s)), h('span', { class: `pill ${c}` }, txt)))) : h('div', { class: 'empty' }, tx('nothingAttention')), { flush: true }),
+  ];
+}
+
+function siteListView() {
+  const ql = q.toLowerCase();
+  const rows = sdet.filter((s) => (sFilt.st === '' || (sFilt.st === 'act' ? s.status === 'Active' : s.status === 'Closed'))
+    && (!sFilt.type || s.site_type === sFilt.type) && (!sFilt.crit || s.criticality === sFilt.crit)
+    && (!ql || [s.code, s.name, s.name_th, s.province, s.address].some((v) => v && v.toLowerCase().includes(ql))));
+  const types = [...new Set(sdet.map((s) => s.site_type).filter(Boolean))] as string[];
+  const bar = searchBar();
+  bar.append(
+    h('select', { onchange: (e: Event) => { sFilt.type = (e.target as HTMLSelectElement).value; render(); } }, opt('', tx('allTypes'), !sFilt.type), types.map((x) => opt(x, x, x === sFilt.type))),
+    h('select', { onchange: (e: Event) => { sFilt.crit = (e.target as HTMLSelectElement).value; render(); } }, opt('', tx('anyCrit'), !sFilt.crit), CRITS.map((x) => opt(x, tx(critKey(x)), x === sFilt.crit))));
+  const chips = h('div', { class: 'chips' }, ([['act', tx('stActive')], ['', tx('all')], ['closed', tx('stClosed')]] as [string, string][]).map(([k, l]) =>
+    h('button', { class: 'chip' + (sFilt.st === k ? ' on' : ''), onclick: () => { sFilt.st = k; render(); } }, l)));
+  return [
+    h('div', { class: 'banner info' }, tx('sitesShared'), ' ', h('a', { href: '../admin/#sites' }, tx('openAdminSites'))),
+    bar, chips,
+    card(`${tx('sites')} (${rows.length})`, rows.length ? h('div', { class: 'tw' }, h('table', { class: 't' },
+      h('thead', null, h('tr', null, [t('code'), tx('siteName'), tx('siteType'), tx('province'), tx('criticality'), tx('kpiEquip'), tx('map'), tx('status')].map((x) => h('th', null, x)))),
+      h('tbody', null, rows.map((s) => { const g = gmaps(s);
+        return h('tr', { class: 'r', onclick: () => openSite(s.id) },
+          h('td', null, h('span', { class: 'ref' }, s.code)), h('td', null, sdName(s)), h('td', { class: 'sm' }, s.site_type ?? ''), h('td', { class: 'sm' }, s.province ?? ''),
+          h('td', null, critPill(s.criticality)), h('td', { class: 'num' }, String(equipAt(s.id))),
+          h('td', null, g ? h('a', { href: g, target: '_blank', rel: 'noopener', onclick: (e: Event) => e.stopPropagation() }, 'Google Maps') : ''),
+          h('td', null, h('span', { class: `pill ${s.status === 'Active' ? 'grn' : s.status === 'Closed' ? '' : 'amb'}` }, s.status))); })))) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+  ];
+}
+
+/** Interactive map: OpenStreetMap streets, one dot per site coloured by criticality; tap a dot to open the site. */
+function siteMapCard(height: string, list: SiteDet[]) {
+  const pts = list.filter(hasMap);
+  const box = h('div', { class: 'smap' }); box.style.height = height;
+  const legend = h('div', { class: 'row xs mut smleg' }, CRITS.map((c) => h('span', null, h('i', { class: `dot c${c}` }), ' ', tx(critKey(c)))), h('span', null, h('i', { class: 'dot cnone' }), ' ', tx('notSet')));
+  const el = card(`${tx('map')} (${pts.length}/${list.length})`, [pts.length ? box : h('div', { class: 'empty' }, tx('noCoords')), legend,
+    h('div', { class: 'xs mut' }, tx('mapNote'))]);
+  if (pts.length) setTimeout(() => {
+    const map = L.map(box, { scrollWheelZoom: false });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    const col: Record<string, string> = { Critical: '#b3261e', High: '#e0711b', Medium: '#c99a12', Low: '#2c7444' };
+    const group = L.featureGroup(pts.map((s) => L.circleMarker([s.lat!, s.lng!], { radius: 8, color: '#fff', weight: 2, fillColor: col[s.criticality ?? ''] ?? '#8b9792', fillOpacity: 0.95 })
+      .bindTooltip(`${s.code} · ${sdName(s)}`).on('click', () => openSite(s.id)))).addTo(map);
+    map.fitBounds(group.getBounds().pad(0.2), { maxZoom: 14 });
+  }, 0);
+  return el;
+}
+
+function siteProfileCards(s: SiteDet) {
+  const row = (l: string, v: Node | string | null | undefined) => (v === null || v === undefined || v === '' ? null : h('div', { class: 'fl' }, h('label', null, l), h('div', null, v)));
+  const g = gmaps(s);
+  return [
+    card(tx('siteDetails'), [
+      h('div', { class: 'fg' }, row(tx('criticality'), critPill(s.criticality)), row(tx('siteManager'), s.manager_name), row(tx('respUnit'), s.unit_name),
+        row(tx('siteType'), s.site_type), row(tx('status'), s.status), row(tx('ownership'), s.ownership ? tx(ownKey(s.ownership)) : null), row(tx('landlord'), s.landlord),
+        row(tx('leaseEnd'), s.lease_end ? d(s.lease_end) : null), row(tx('floorArea'), s.floor_area != null ? `${s.floor_area} m²` : null), row(tx('floorsBld'), s.floors),
+        row(tx('peopleOnSite'), s.people_count != null ? String(s.people_count) : null), row(tx('opHours'), s.hours),
+        row(tx('lastDrill'), s.last_drill ? d(s.last_drill) : tx('never')), row(tx('lastInspection'), s.last_inspection ? d(s.last_inspection) : tx('never'))),
+      s.description ? h('div', { class: 'sm' }, s.description) : null,
+    ] as Node[], { acts: [h('button', { class: 'btn sm', onclick: () => editSiteProfile(s) }, tx('editDetails'))] }),
+    card(tx('siteLocation'), [
+      h('div', { class: 'sm' }, [s.address, s.province, s.postcode, s.country].filter(Boolean).join(', ') || tx('noAddress')),
+      h('div', { class: 'sm' }, hasMap(s) ? `${s.lat}, ${s.lng}` : tx('noCoords'), g ? [' · ', h('a', { href: g, target: '_blank', rel: 'noopener' }, tx('openGmaps'))] : null),
+      h('div', { class: 'xs mut' }, tx('addressInAdmin'), ' ', h('a', { href: '../admin/#sites' }, tx('openAdminSites'))),
+      hasMap(s) ? siteMapCard('240px', [s]) : null] as Node[]),
+    card(tx('secMeasures'), s.measures.length ? h('div', { class: 'row' }, s.measures.map((m) => h('span', { class: 'pill grn' }, MEASURES.includes(m) ? tx(measKey(m)) : m))) : h('div', { class: 'empty' }, tx('noneRecorded'))),
+    card(tx('emergencyContacts'), s.contacts.length ? h('ul', { class: 'list' }, s.contacts.map((c) => h('li', null, h('div', { class: 'grow' }, h('b', null, c.name), c.role ? ` · ${c.role}` : ''),
+      c.phone ? h('a', { href: `tel:${c.phone.replace(/[^\d+]/g, '')}` }, c.phone) : null))) : h('div', { class: 'empty' }, tx('noneRecorded')), { flush: true }),
+    s.notes ? card(t('note'), h('div', { class: 'sm' }, s.notes)) : null,
+  ];
+}
+
+function editSiteProfile(s: SiteDet) {
+  const f = {
+    criticality: h('select', null, opt('', tx('notSet'), !s.criticality), CRITS.map((c) => opt(c, tx(critKey(c)), c === s.criticality))),
+    manager_id: h('select', null, opt('', tx('notSet'), !s.manager_id), emps.map((e) => opt(e.id, e.full_name, e.id === s.manager_id))),
+    ownership: h('select', null, opt('', tx('notSet'), !s.ownership), OWNERS.map((o) => opt(o, tx(ownKey(o)), o === s.ownership))),
+    landlord: h('input', { value: s.landlord ?? '' }), lease_end: h('input', { type: 'date', value: s.lease_end ?? '' }),
+    floor_area: h('input', { type: 'number', min: 0, step: 'any', value: s.floor_area ?? '' }), floors: h('input', { value: s.floors ?? '' }),
+    people_count: h('input', { type: 'number', min: 0, value: s.people_count ?? '' }), hours: h('input', { value: s.hours ?? '', placeholder: 'Mon–Fri 08:30–17:30' }),
+    last_drill: h('input', { type: 'date', value: s.last_drill ?? '' }), last_inspection: h('input', { type: 'date', value: s.last_inspection ?? '' }),
+    description: h('textarea', { rows: 2 }, s.description ?? ''), notes: h('textarea', { rows: 2 }, s.notes ?? ''),
+  };
+  const ms = MEASURES.map((m) => { const b = h('input', { type: 'checkbox', checked: s.measures.includes(m) || undefined, value: m }) as HTMLInputElement;
+    return { m, b, el: h('label', { class: 'chkline' }, b, ' ', tx(measKey(m))) }; });
+  const cBox = h('div', { class: 'slines' });
+  const addC = (c?: { name: string; role: string; phone: string }) => cBox.appendChild(h('div', { class: 'row crow' },
+    h('input', { class: 'grow', placeholder: tx('cName'), value: c?.name ?? '' }), h('input', { class: 'grow', placeholder: tx('cRole'), value: c?.role ?? '' }),
+    h('input', { type: 'tel', placeholder: tx('phone'), value: c?.phone ?? '' })));
+  (s.contacts.length ? s.contacts : [undefined]).forEach((c) => addC(c));
+  const { close } = sheet(`${s.code} · ${sdName(s)}`, [
+    h('div', { class: 'fg' }, field(tx('criticality'), f.criticality), field(tx('siteManager'), f.manager_id), field(tx('ownership'), f.ownership), field(tx('landlord'), f.landlord),
+      field(tx('leaseEnd'), f.lease_end), field(tx('floorArea'), f.floor_area), field(tx('floorsBld'), f.floors), field(tx('peopleOnSite'), f.people_count),
+      field(tx('opHours'), f.hours), field(tx('lastDrill'), f.last_drill), field(tx('lastInspection'), f.last_inspection)),
+    field(tx('description'), f.description, { full: true }),
+    h('div', { class: 'dsec' }, tx('secMeasures')), h('div', { class: 'measgrid' }, ms.map((x) => x.el)),
+    h('div', { class: 'dsec' }, tx('emergencyContacts')), cBox, h('button', { type: 'button', class: 'btn sm', onclick: () => addC() }, '+ ' + tx('addContact')),
+    field(t('note'), f.notes, { full: true }),
+  ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await mfa())) return;
+    const p: Record<string, unknown> = { site_id: s.id, measures: ms.filter((x) => x.b.checked).map((x) => x.m),
+      contacts: Array.from(cBox.querySelectorAll('.crow')).map((r) => { const i = r.querySelectorAll('input'); return { name: i[0].value, role: i[1].value, phone: i[2].value }; }) };
+    for (const [k, el] of Object.entries(f)) p[k] = (el as HTMLInputElement).value.trim();
+    try { await rpc('fac_site_save', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));

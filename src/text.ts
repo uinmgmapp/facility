@@ -1,6 +1,21 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  overview: 'Overview', map: 'Map', siteClosed: 'This site is closed, so it has no Facility page.', notSet: 'Not set', crCritical: 'Critical', crHigh: 'High', crMedium: 'Medium', crLow: 'Low',
+  owOwned: 'Owned', owLeased: 'Leased', owColo: 'Co-location', owThird: 'Third-party managed', owShared: 'Shared / serviced office',
+  ms0: 'Access card', ms1: 'CCTV', ms2: 'Guards', ms3: 'Visitor registration', ms4: 'Locked server room', ms5: 'Fire detection / suppression', ms6: 'UPS', ms7: 'Generator',
+  ms8: 'Flood protection', ms9: 'Environmental monitoring', ms10: 'Clean desk',
+  noMapLoc: 'No map location', leaseEnds: 'Lease ends', drillOverdue: 'No fire drill in the last 12 months', sitesInUse: 'Sites in use', critHigh: 'Critical / high',
+  equipLocated: 'Equipment with a site', noMapCount: 'Sites without map location', leases180: 'Leases ending in 180 days', drillsDue: 'Fire drills overdue',
+  needsAttention: 'Needs attention', nothingAttention: 'Nothing needs attention.', allTypes: 'All types', anyCrit: 'Any criticality', stActive: 'Active', stClosed: 'Closed', all: 'All',
+  sitesShared: 'Sites are shared master data. Name, code, type, status, address and map point are kept in Admin and sent to eGRC; the details below are kept here.',
+  openAdminSites: 'Open Admin > Sites', siteName: 'Site', siteType: 'Type', province: 'Province',
+  noCoords: 'No coordinates yet. Add latitude and longitude in Admin > Sites.', mapNote: 'Street map from OpenStreetMap. Tap a dot to open the site.',
+  siteDetails: 'Site details', siteManager: 'Site manager', respUnit: 'Responsible unit', ownership: 'Ownership', landlord: 'Landlord or provider', leaseEnd: 'Lease or contract end',
+  floorArea: 'Floor area', floorsBld: 'Floors or buildings', peopleOnSite: 'People on site', opHours: 'Operating hours', lastDrill: 'Last fire or evacuation drill',
+  lastInspection: 'Last safety inspection', editDetails: 'Edit details', siteLocation: 'Location', noAddress: 'No address yet.', openGmaps: 'Open in Google Maps',
+  addressInAdmin: 'Address and map point are edited in Admin.', secMeasures: 'Physical security and safety', noneRecorded: 'None recorded yet.',
+  emergencyContacts: 'Emergency contacts', description: 'Description', addContact: 'Add contact', cName: 'Name', cRole: 'Role', keysOut: 'Keys handed out',
   qty: 'Quantity', stock: 'Stock', stockItems: 'Items', newItem: 'New item', itemName: 'Item name', itemNameTh: 'Item name (Thai)', variant: 'Size or colour', variantHelp: 'Make one item per size, for example Polo shirt M and Polo shirt L.',
   category: 'Category', cUniform: 'Uniform', cStationery: 'Stationery', cCleaning: 'Cleaning', unit: 'Unit', minQty: 'Minimum', minHelp: 'Shows as low stock when the total across stores reaches this number. 0 turns it off.',
   canRequest: 'Staff can request it', inactive: 'Not in use', onHand: 'In stock', byStore: 'By store', receive: 'Receive', handOut: 'Hand out', countIt: 'Count', moveStore: 'Move',
@@ -39,6 +54,21 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  overview: 'ภาพรวม', map: 'แผนที่', siteClosed: 'สถานที่นี้ปิดแล้ว จึงไม่มีหน้าในระบบอาคารสถานที่', notSet: 'ยังไม่กำหนด', crCritical: 'วิกฤต', crHigh: 'สูง', crMedium: 'กลาง', crLow: 'ต่ำ',
+  owOwned: 'เป็นเจ้าของ', owLeased: 'เช่า', owColo: 'โคโลเคชัน', owThird: 'บุคคลภายนอกบริหาร', owShared: 'สำนักงานใช้ร่วม / บริการ',
+  ms0: 'บัตรผ่านเข้าออก', ms1: 'กล้องวงจรปิด', ms2: 'เจ้าหน้าที่รักษาความปลอดภัย', ms3: 'ลงทะเบียนผู้มาติดต่อ', ms4: 'ห้องเซิร์ฟเวอร์ล็อก', ms5: 'ระบบตรวจจับ / ดับเพลิง', ms6: 'UPS', ms7: 'เครื่องปั่นไฟ',
+  ms8: 'ป้องกันน้ำท่วม', ms9: 'ตรวจวัดสภาพแวดล้อม', ms10: 'โต๊ะทำงานสะอาด',
+  noMapLoc: 'ยังไม่มีตำแหน่งบนแผนที่', leaseEnds: 'สัญญาเช่าสิ้นสุด', drillOverdue: 'ไม่มีการซ้อมดับเพลิงใน 12 เดือน', sitesInUse: 'สถานที่ที่ใช้งาน', critHigh: 'วิกฤต / สูง',
+  equipLocated: 'อุปกรณ์ที่ระบุสถานที่', noMapCount: 'สถานที่ไม่มีตำแหน่งแผนที่', leases180: 'สัญญาเช่าสิ้นสุดใน 180 วัน', drillsDue: 'ซ้อมดับเพลิงเกินกำหนด',
+  needsAttention: 'ต้องดูแล', nothingAttention: 'ไม่มีรายการที่ต้องดูแล', allTypes: 'ทุกประเภท', anyCrit: 'ทุกระดับความสำคัญ', stActive: 'ใช้งาน', stClosed: 'ปิด', all: 'ทั้งหมด',
+  sitesShared: 'สถานที่เป็นข้อมูลหลักที่ใช้ร่วมกัน ชื่อ รหัส ประเภท สถานะ ที่อยู่ และพิกัด ดูแลในระบบผู้ดูแลและส่งให้ eGRC ส่วนรายละเอียดด้านล่างดูแลที่นี่',
+  openAdminSites: 'เปิด ผู้ดูแล > สถานที่', siteName: 'สถานที่', siteType: 'ประเภท', province: 'จังหวัด',
+  noCoords: 'ยังไม่มีพิกัด เพิ่มละติจูดและลองจิจูดใน ผู้ดูแล > สถานที่', mapNote: 'แผนที่ถนนจาก OpenStreetMap แตะจุดเพื่อเปิดสถานที่',
+  siteDetails: 'รายละเอียดสถานที่', siteManager: 'ผู้จัดการสถานที่', respUnit: 'หน่วยงานรับผิดชอบ', ownership: 'การถือครอง', landlord: 'ผู้ให้เช่าหรือผู้ให้บริการ', leaseEnd: 'สิ้นสุดสัญญาเช่า',
+  floorArea: 'พื้นที่', floorsBld: 'ชั้นหรืออาคาร', peopleOnSite: 'จำนวนคนในสถานที่', opHours: 'เวลาทำการ', lastDrill: 'ซ้อมดับเพลิง / อพยพล่าสุด',
+  lastInspection: 'ตรวจความปลอดภัยล่าสุด', editDetails: 'แก้ไขรายละเอียด', siteLocation: 'ที่ตั้ง', noAddress: 'ยังไม่มีที่อยู่', openGmaps: 'เปิดใน Google Maps',
+  addressInAdmin: 'ที่อยู่และพิกัดแก้ไขในระบบผู้ดูแล', secMeasures: 'ความปลอดภัยทางกายภาพ', noneRecorded: 'ยังไม่มีข้อมูล',
+  emergencyContacts: 'ผู้ติดต่อฉุกเฉิน', description: 'คำอธิบาย', addContact: 'เพิ่มผู้ติดต่อ', cName: 'ชื่อ', cRole: 'บทบาท', keysOut: 'กุญแจที่จ่ายออก',
   qty: 'จำนวน', stock: 'พัสดุ', stockItems: 'รายการ', newItem: 'รายการใหม่', itemName: 'ชื่อรายการ', itemNameTh: 'ชื่อรายการ (ไทย)', variant: 'ขนาดหรือสี', variantHelp: 'สร้างหนึ่งรายการต่อหนึ่งขนาด เช่น เสื้อโปโล M และเสื้อโปโล L',
   category: 'หมวด', cUniform: 'เครื่องแบบ', cStationery: 'เครื่องเขียน', cCleaning: 'อุปกรณ์ทำความสะอาด', unit: 'หน่วย', minQty: 'ขั้นต่ำ', minHelp: 'แสดงว่าใกล้หมดเมื่อยอดรวมทุกคลังถึงจำนวนนี้ 0 คือปิด',
   canRequest: 'พนักงานขอเบิกได้', inactive: 'ไม่ใช้งาน', onHand: 'คงเหลือ', byStore: 'ตามคลัง', receive: 'รับเข้า', handOut: 'จ่ายออก', countIt: 'ตรวจนับ', moveStore: 'ย้ายคลัง',

@@ -38,3 +38,12 @@ td.bad{color:var(--red);font-weight:600}
 .ptabs button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:500}
 .ptabs .n{font:500 10.5px var(--f-mono);color:var(--mut)}
 @media (max-width:860px){.ptabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}}
+.smap{width:100%;border-radius:8px;overflow:hidden;background:var(--panel2,#eef1f0);margin-bottom:8px}
+.smleg{gap:12px;margin-bottom:4px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle}
+.dot.cCritical{background:#b3261e}.dot.cHigh{background:#e0711b}.dot.cMedium{background:#c99a12}.dot.cLow{background:#2c7444}.dot.cnone{background:#8b9792}
+.chips{display:flex;gap:6px;margin:0 0 12px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:3px 11px;font:inherit;font-size:12.5px;color:var(--mut);cursor:pointer}
+.chip.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.measgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px}
+.crow input{min-width:0}
