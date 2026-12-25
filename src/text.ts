@@ -1,6 +1,17 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  archive: 'Archive boxes', boxes: 'Boxes', onLoan: 'Out on loan', destruction: 'Destruction', newBox: 'New box', boxTitle: 'Box title', ownerUnit: 'Owner unit',
+  room: 'Room', shelf: 'Shelf', docFrom: 'Documents from', docTo: 'Documents to', destroyAfter: 'Destroy after', destroyAfterHelp: 'The end of the keeping period. The box shows as due for destruction from this date.',
+  contents: 'Contents', contentsHint: 'One item per line, for example Payroll slips Jan–Dec 2019', place: 'Kept at', docRange: 'Documents dated',
+  bStored: 'In storage', bOut: 'Out', bDue: 'Due for destruction', bWaiting: 'Waiting for approval', bApproved: 'Approved to destroy', bDestroyed: 'Destroyed', bKept: 'Kept',
+  noBoxes: 'No boxes yet. Add a box, then print its QR sticker.', printStickers: 'Print stickers', printSticker: 'Print sticker', archiveBox: 'ARCHIVE BOX',
+  lend: 'Lend', lendTo: 'Lend to', returnBox: 'Return to storage', returned: 'returned', loanHistory: 'Loan history', askDestroy: 'Ask to destroy',
+  destroyReason: 'Reason to destroy', periodOver: 'The keeping period has ended.', approve: 'Approve', approvedBy: 'Approved by', recordDestroyed: 'Record destruction',
+  method: 'How it was destroyed', methodHint: 'For example shredded by the vendor', witness: 'Witness', destroyedOn: 'Destroyed on', destroyLog: 'Destruction records',
+  needOther: 'You asked for this, so someone else in Facility has to approve it.', approveDestroy: 'Boxes waiting for your approval to destroy', boxesLate: 'Boxes not returned on time',
+  destroyHelp: 'Destroying a box takes two people: one asks, someone else in Facility approves, then the destruction is recorded. The record is sent to eGRC.',
+  egrcNote: 'This record is sent to eGRC as evidence of the destruction.',
   overview: 'Overview', map: 'Map', siteClosed: 'This site is closed, so it has no Facility page.', notSet: 'Not set', crCritical: 'Critical', crHigh: 'High', crMedium: 'Medium', crLow: 'Low',
   owOwned: 'Owned', owLeased: 'Leased', owColo: 'Co-location', owThird: 'Third-party managed', owShared: 'Shared / serviced office',
   ms0: 'Access card', ms1: 'CCTV', ms2: 'Guards', ms3: 'Visitor registration', ms4: 'Locked server room', ms5: 'Fire detection / suppression', ms6: 'UPS', ms7: 'Generator',
@@ -54,6 +65,17 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  archive: 'กล่องเอกสาร', boxes: 'กล่อง', onLoan: 'ถูกยืม', destruction: 'การทำลาย', newBox: 'กล่องใหม่', boxTitle: 'ชื่อกล่อง', ownerUnit: 'หน่วยงานเจ้าของ',
+  room: 'ห้อง', shelf: 'ชั้นวาง', docFrom: 'เอกสารตั้งแต่', docTo: 'เอกสารถึง', destroyAfter: 'ทำลายหลัง', destroyAfterHelp: 'วันสิ้นสุดระยะเก็บรักษา กล่องจะแสดงว่าถึงกำหนดทำลายตั้งแต่วันนี้',
+  contents: 'รายการเอกสาร', contentsHint: 'หนึ่งรายการต่อบรรทัด เช่น สลิปเงินเดือน ม.ค.–ธ.ค. 2019', place: 'เก็บที่', docRange: 'ช่วงวันที่เอกสาร',
+  bStored: 'อยู่ในคลัง', bOut: 'ถูกยืม', bDue: 'ถึงกำหนดทำลาย', bWaiting: 'รออนุมัติ', bApproved: 'อนุมัติให้ทำลาย', bDestroyed: 'ทำลายแล้ว', bKept: 'เก็บอยู่',
+  noBoxes: 'ยังไม่มีกล่อง เพิ่มกล่องแล้วพิมพ์สติกเกอร์ QR', printStickers: 'พิมพ์สติกเกอร์', printSticker: 'พิมพ์สติกเกอร์', archiveBox: 'กล่องเอกสาร',
+  lend: 'ให้ยืม', lendTo: 'ให้ยืมแก่', returnBox: 'คืนเข้าคลัง', returned: 'คืนแล้ว', loanHistory: 'ประวัติการยืม', askDestroy: 'ขอทำลาย',
+  destroyReason: 'เหตุผลที่ทำลาย', periodOver: 'ครบระยะเวลาเก็บรักษาแล้ว', approve: 'อนุมัติ', approvedBy: 'อนุมัติโดย', recordDestroyed: 'บันทึกการทำลาย',
+  method: 'วิธีทำลาย', methodHint: 'เช่น ผู้ให้บริการทำลายด้วยเครื่องย่อย', witness: 'พยาน', destroyedOn: 'วันที่ทำลาย', destroyLog: 'บันทึกการทำลาย',
+  needOther: 'คุณเป็นผู้ขอ จึงต้องให้ผู้อื่นในฝ่ายอาคารสถานที่อนุมัติ', approveDestroy: 'กล่องที่รอคุณอนุมัติการทำลาย', boxesLate: 'กล่องที่ยังไม่คืนตามกำหนด',
+  destroyHelp: 'การทำลายกล่องต้องใช้สองคน คนหนึ่งขอ อีกคนในฝ่ายอาคารสถานที่อนุมัติ แล้วจึงบันทึกการทำลาย บันทึกนี้ส่งให้ eGRC',
+  egrcNote: 'บันทึกนี้ส่งให้ eGRC เป็นหลักฐานการทำลาย',
   overview: 'ภาพรวม', map: 'แผนที่', siteClosed: 'สถานที่นี้ปิดแล้ว จึงไม่มีหน้าในระบบอาคารสถานที่', notSet: 'ยังไม่กำหนด', crCritical: 'วิกฤต', crHigh: 'สูง', crMedium: 'กลาง', crLow: 'ต่ำ',
   owOwned: 'เป็นเจ้าของ', owLeased: 'เช่า', owColo: 'โคโลเคชัน', owThird: 'บุคคลภายนอกบริหาร', owShared: 'สำนักงานใช้ร่วม / บริการ',
   ms0: 'บัตรผ่านเข้าออก', ms1: 'กล้องวงจรปิด', ms2: 'เจ้าหน้าที่รักษาความปลอดภัย', ms3: 'ลงทะเบียนผู้มาติดต่อ', ms4: 'ห้องเซิร์ฟเวอร์ล็อก', ms5: 'ระบบตรวจจับ / ดับเพลิง', ms6: 'UPS', ms7: 'เครื่องปั่นไฟ',

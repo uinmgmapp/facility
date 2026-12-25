@@ -47,7 +47,7 @@ type StockMove = { id: string; item_name: string; variant: string | null; site_i
   request_ref: string | null; note: string | null; created_by_name: string | null; created_at: string };
 type LowItem = { item_id: string; code: string; name: string; variant: string | null; unit: string; min_qty: number; on_hand: number };
 
-const TABS = ['dashboard', 'work', 'sites', 'equipment', 'plans', 'jobs', 'visitors', 'keys', 'patrols', 'stock'] as const;
+const TABS = ['dashboard', 'work', 'sites', 'equipment', 'plans', 'jobs', 'visitors', 'keys', 'patrols', 'stock', 'archive'] as const;
 const SIDE: readonly string[] = ['dashboard', 'work'];
 type Tab = typeof TABS[number];
 const OPEN = ['open', 'in_progress', 'on_hold'];
@@ -64,6 +64,13 @@ type SiteDet = { id: string; code: string; name: string; name_th: string | null;
   last_drill: string | null; last_inspection: string | null; contacts: { name: string; role: string; phone: string }[]; notes: string | null;
   visitors_in: number; keys_out: number; checkpoints: number };
 let sdet: SiteDet[] = [];
+type Box = { id: string; code: string; title: string; unit_id: string | null; unit_name: string | null; site_id: string | null; site_code: string | null; room: string | null;
+  shelf: string | null; contents: string | null; doc_from: string | null; doc_to: string | null; destroy_after: string | null; status: string; note: string | null;
+  holder_name: string | null; out_at: string | null; due_back: string | null; destroy_id: string | null; destroy_status: string | null; destroy_requested_by: string | null;
+  destroy_requested_by_name: string | null; destroy_reason: string | null; destroy_decided_by_name: string | null; destroyed_on: string | null };
+type Loan = { id: string; box_id: string; box_code: string; box_title: string; employee_name: string; out_at: string; returned_at: string | null };
+type DestroyRec = { id: string; box_code: string; box_title: string; destroyed_on: string; method: string; witness: string | null; decided_by_name: string | null };
+let boxes: Box[] = [], loanHist: Loan[] = [], destroyHist: DestroyRec[] = [], units: { id: string; name: string }[] = [];
 let visitors: Visitor[] = [], keys: KeyItem[] = [], leaverKeys: LeaverKey[] = [], cps: Checkpoint[] = [], routes: Route[] = [], rounds: Round[] = [], scans: Scan[] = [], emps: Emp[] = [];
 let stockItems: StockItem[] = [], stockLevels: StockLevel[] = [], stockReqs: StockReq[] = [], stockMoves: StockMove[] = [], lowStock: LowItem[] = [];
 let vDay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -101,7 +108,7 @@ async function start() {
 
 async function loadAll() {
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo, sd] = await Promise.all([
+  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo, sd, bx, ln, dh, un] = await Promise.all([
     sb.rpc('fac_sites'),
     sb.from('assets').select('id, code, name, name_th, site_id, site_name, location, make, model, serial_no, criticality, status, asset_type, group_code')
       .eq('group_code', 'GA').neq('status', 'retired').order('code').limit(5000),
@@ -123,8 +130,13 @@ async function loadAll() {
     sb.from('stock_moves').select('id, item_name, variant, site_id, site_code, qty, kind, employee_name, request_ref, note, created_by_name, created_at').order('created_at', { ascending: false }).limit(100),
     sb.rpc('stock_low'),
     sb.rpc('fac_site_details'),
+    sb.from('archive_boxes').select('*').order('code').limit(5000),
+    sb.from('archive_loans').select('id, box_id, box_code, box_title, employee_name, out_at, returned_at').order('out_at', { ascending: false }).limit(300),
+    sb.from('archive_destroy').select('id, box_code, box_title, destroyed_on, method, witness, decided_by_name').eq('status', 'done').order('destroyed_on', { ascending: false }).limit(100),
+    sb.from('units').select('id, name').order('name'),
   ]);
-  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo, sd]) if (r.error) throw r.error;
+  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo, sd, bx, ln, dh]) if (r.error) throw r.error;
+  boxes = bx.data as Box[]; loanHist = ln.data as Loan[]; destroyHist = dh.data as DestroyRec[]; units = (un.data ?? []) as { id: string; name: string }[];
   sdet = sd.data as SiteDet[];
   stockItems = si.data as StockItem[]; stockLevels = sl.data as StockLevel[]; stockReqs = sr.data as StockReq[]; stockMoves = sm.data as StockMove[]; lowStock = lo.data as LowItem[];
   visitors = vi.data as Visitor[]; keys = ky.data as KeyItem[]; leaverKeys = lk.data as LeaverKey[]; cps = cp.data as Checkpoint[];
@@ -135,19 +147,19 @@ async function loadAll() {
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const waiting = toCheck().length + stockReqs.filter((r) => r.status === 'pending').length;
+  const waiting = toCheck().length + stockReqs.filter((r) => r.status === 'pending').length + destroyWaiting().length;
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'facility', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
-      : tab === 'patrols' ? (pTab === 'routes' ? editRoute() : editCheckpoint()) : tab === 'stock' ? editItem() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
-      : tab === 'patrols' ? (pTab === 'routes' ? tx('newRoute') : tx('newCheckpoint')) : tab === 'stock' ? tx('newItem') : t('newJob')))],
-    tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
+      : tab === 'patrols' ? (pTab === 'routes' ? editRoute() : editCheckpoint()) : tab === 'stock' ? editItem() : tab === 'archive' ? editBox() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
+      : tab === 'patrols' ? (pTab === 'routes' ? tx('newRoute') : tx('newCheckpoint')) : tab === 'stock' ? tx('newItem') : tab === 'archive' ? tx('newBox') : t('newJob')))],
+    tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), icon: k === 'archive' ? 'box' : undefined, onclick: () => goTab(k) })),
   });
   mount(view, siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
     : tab === 'equipment' ? equipmentView() : tab === 'plans' ? plansView() : tab === 'visitors' ? visitorsView() : tab === 'keys' ? keysView()
-    : tab === 'patrols' ? patrolsView() : tab === 'stock' ? stockView() : jobsView());
+    : tab === 'patrols' ? patrolsView() : tab === 'stock' ? stockView() : tab === 'archive' ? archiveView() : jobsView());
 }
 
 // ---------- dashboard ----------
@@ -167,7 +179,9 @@ function dashboardView() {
       kpi(rounds.filter((r) => r.state === 'missed').length, tx('kpiMissed'), rounds.some((r) => r.state === 'missed') ? 'red' : '', () => goTab('patrols')),
       kpi(leaverKeys.length, tx('kpiLeaverKeys'), leaverKeys.length ? 'red' : '', () => goTab('keys')),
       kpi(stockReqs.filter((r) => r.status === 'pending').length, tx('srWaiting'), '', () => goTab('stock')),
-      kpi(lowStock.length, tx('lowStock'), lowStock.length ? 'red' : '', () => goTab('stock'))),
+      kpi(lowStock.length, tx('lowStock'), lowStock.length ? 'red' : '', () => goTab('stock')),
+      kpi(dueToDestroy().length, tx('bDue'), dueToDestroy().length ? 'amb' : '', () => { aTab = 'destroy'; goTab('archive'); }),
+      kpi(loansLate().length, tx('boxesLate'), loansLate().length ? 'red' : '', () => { aTab = 'loans'; goTab('archive'); })),
     h('div', { class: 'banner info' }, tx('movedHelp')),
     busy.length ? card(tx('sites'), siteList(busy), { flush: true }) : null,
     over.length ? card(`${tx('overdueJobs')} (${over.length})`, jobList(over), { flush: true }) : null,
@@ -179,8 +193,11 @@ function workView() {
   const chk = toCheck(), over = jobs.filter(isOver), un = jobs.filter((j) => OPEN.includes(j.status) && !j.assignee_id);
   const missed = rounds.filter((r) => r.state === 'missed');
   const srs = stockReqs.filter((r) => r.status === 'pending');
-  if (!chk.length && !over.length && !un.length && !missed.length && !leaverKeys.length && !srs.length && !lowStock.length) return h('div', { class: 'empty' }, tx('allClear'));
+  const dw = destroyWaiting(), ll = loansLate();
+  if (!chk.length && !over.length && !un.length && !missed.length && !leaverKeys.length && !srs.length && !lowStock.length && !dw.length && !ll.length) return h('div', { class: 'empty' }, tx('allClear'));
   return [
+    dw.length ? card(`${tx('approveDestroy')} (${dw.length})`, boxList(dw), { flush: true }) : null,
+    ll.length ? card(`${tx('boxesLate')} (${ll.length})`, boxList(ll), { flush: true }) : null,
     srs.length ? card(`${tx('srWaiting')} (${srs.length})`, stockRequestList(srs), { flush: true }) : null,
     lowStock.length ? card(`${tx('lowStock')} (${lowStock.length})`, h('ul', { class: 'list' }, lowStock.map((l) => h('li', { class: 'r', onclick: () => goTab('stock') }, h('div', { class: 'grow' }, iname(l)), h('span', { class: 'pill red' }, `${l.on_hand} / ${l.min_qty}`)))), { flush: true }) : null,
     missed.length ? card(`${tx('missedRounds')} (${missed.length})`, roundList(missed), { flush: true }) : null,
@@ -983,6 +1000,162 @@ function editSiteProfile(s: SiteDet) {
     for (const [k, el] of Object.entries(f)) p[k] = (el as HTMLInputElement).value.trim();
     try { await rpc('fac_site_save', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
   });
+}
+
+// ---------- archive boxes ----------
+type ATab = 'boxes' | 'loans' | 'destroy';
+let aTab: ATab = 'boxes';
+let aStatus = 'active';
+const today0 = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const boxPill = (b: Box) => b.status === 'destroyed' ? h('span', { class: 'pill' }, tx('bDestroyed'))
+  : b.destroy_status === 'approved' ? h('span', { class: 'pill red' }, tx('bApproved'))
+  : b.destroy_status === 'waiting' ? h('span', { class: 'pill amb' }, tx('bWaiting'))
+  : b.status === 'out' ? h('span', { class: `pill ${b.due_back && b.due_back < today0() ? 'red' : 'blu'}` }, tx('bOut'))
+  : b.destroy_after && b.destroy_after <= today0() ? h('span', { class: 'pill amb' }, tx('bDue'))
+  : h('span', { class: 'pill grn' }, tx('bStored'));
+const place = (b: Box) => [b.site_code, b.room, b.shelf].filter(Boolean).join(' · ');
+const dueToDestroy = () => boxes.filter((b) => b.status === 'stored' && !b.destroy_id && b.destroy_after && b.destroy_after <= today0());
+const destroyWaiting = () => boxes.filter((b) => b.destroy_status === 'waiting' && b.destroy_requested_by !== me.employee?.id);
+const loansLate = () => boxes.filter((b) => b.status === 'out' && b.due_back && b.due_back < today0());
+
+function boxList(list: Box[]) {
+  return h('ul', { class: 'list' }, list.map((b) => h('li', { class: 'r', onclick: () => showBox(b) },
+    h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, b.code), ' ', h('b', null, b.title)),
+      h('div', { class: 'xs mut' }, [place(b), b.unit_name, b.holder_name ? `${tx('holder')}: ${b.holder_name}` : null,
+        b.destroy_after ? `${tx('destroyAfter')} ${d(b.destroy_after)}` : null].filter(Boolean).join(' · '))),
+    boxPill(b))));
+}
+
+function archiveView() {
+  const ql = q.toLowerCase();
+  const m = (b: Box) => (!siteFilter || b.site_id === siteFilter) && (!ql || [b.code, b.title, b.contents, b.room, b.shelf, b.unit_name, b.holder_name].some((x) => x && x.toLowerCase().includes(ql)));
+  const all = boxes.filter(m);
+  const tabs: [ATab, string, number][] = [['boxes', tx('boxes'), all.filter((b) => b.status !== 'destroyed').length],
+    ['loans', tx('onLoan'), all.filter((b) => b.status === 'out').length],
+    ['destroy', tx('destruction'), all.filter((b) => b.destroy_id || (b.status === 'stored' && b.destroy_after && b.destroy_after <= today0())).length]];
+  const strip = h('div', { class: 'ptabs' }, tabs.map(([k, l, n]) => h('button', { class: aTab === k ? 'on' : '', onclick: () => { aTab = k; render(); } }, l, h('span', { class: 'n' }, String(n)))));
+  let body: Node | Node[];
+  if (aTab === 'boxes') {
+    const list = all.filter((b) => aStatus === 'all' || (aStatus === 'destroyed' ? b.status === 'destroyed' : b.status !== 'destroyed'));
+    const chips = h('div', { class: 'chips' }, ([['active', tx('bKept')], ['all', tx('all')], ['destroyed', tx('bDestroyed')]] as [string, string][]).map(([k, l]) =>
+      h('button', { class: 'chip' + (aStatus === k ? ' on' : ''), onclick: () => { aStatus = k; render(); } }, l)));
+    body = [chips, card(null, list.length ? boxList(list) : h('div', { class: 'empty' }, tx('noBoxes')), {
+      flush: true, acts: list.some((b) => b.status !== 'destroyed') ? [h('button', { class: 'btn sm', onclick: () => printBoxes(list.filter((b) => b.status !== 'destroyed')) }, tx('printStickers'))] : [] })];
+  } else if (aTab === 'loans') {
+    const out = all.filter((b) => b.status === 'out');
+    body = [card(null, out.length ? boxList(out) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+      loanHist.length ? card(tx('loanHistory'), h('ul', { class: 'list' }, loanHist.slice(0, 40).map((l) => h('li', null,
+        h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, l.box_code), ` ${l.box_title}`),
+          h('div', { class: 'xs mut' }, [l.employee_name, `${tx('since')} ${d(l.out_at)}`, l.returned_at ? `${tx('returned')} ${d(l.returned_at)}` : tx('bOut')].filter(Boolean).join(' · ')))))), { flush: true }) : null] as Node[];
+  } else {
+    const wait = all.filter((b) => b.destroy_status === 'waiting'), appr = all.filter((b) => b.destroy_status === 'approved'), due = all.filter((b) => b.status === 'stored' && !b.destroy_id && b.destroy_after && b.destroy_after <= today0());
+    body = [
+      card(`${tx('bWaiting')} (${wait.length})`, wait.length ? boxList(wait) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+      card(`${tx('bApproved')} (${appr.length})`, appr.length ? boxList(appr) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+      card(`${tx('bDue')} (${due.length})`, due.length ? boxList(due) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+      destroyHist.length ? card(tx('destroyLog'), h('ul', { class: 'list' }, destroyHist.map((x) => h('li', null,
+        h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, x.box_code), ` ${x.box_title}`),
+          h('div', { class: 'xs mut' }, [d(x.destroyed_on), x.method, x.witness ? `${tx('witness')}: ${x.witness}` : null, `${tx('approvedBy')}: ${x.decided_by_name}`].filter(Boolean).join(' · ')))))), { flush: true }) : null,
+      h('div', { class: 'mut sm' }, tx('destroyHelp')),
+    ] as Node[];
+  }
+  return [strip, searchBar(true), ...(Array.isArray(body) ? body : [body])];
+}
+
+function editBox(b?: Box) {
+  const f = {
+    title: h('input', { value: b?.title ?? '', required: true }),
+    unit_id: h('select', null, opt('', t('none'), !b?.unit_id), units.map((u) => opt(u.id, u.name, u.id === b?.unit_id))),
+    site_id: h('select', null, siteOpts(b?.site_id ?? siteFilter)),
+    room: h('input', { value: b?.room ?? '' }), shelf: h('input', { value: b?.shelf ?? '' }),
+    doc_from: h('input', { type: 'date', value: b?.doc_from ?? '' }), doc_to: h('input', { type: 'date', value: b?.doc_to ?? '' }),
+    destroy_after: h('input', { type: 'date', value: b?.destroy_after ?? '' }),
+    contents: h('textarea', { rows: 4, placeholder: tx('contentsHint') }, b?.contents ?? ''), note: h('input', { value: b?.note ?? '' }),
+  };
+  const { close } = sheet(b ? `${t('edit')} · ${b.code}` : tx('newBox'), [
+    h('div', { class: 'fg' }, field(tx('boxTitle'), f.title), field(tx('ownerUnit'), f.unit_id), field(t('site'), f.site_id), field(tx('room'), f.room),
+      field(tx('shelf'), f.shelf), field(tx('docFrom'), f.doc_from), field(tx('docTo'), f.doc_to), field(tx('destroyAfter'), f.destroy_after, { help: tx('destroyAfterHelp') })),
+    field(tx('contents'), f.contents, { full: true }), field(t('note'), f.note, { full: true }),
+  ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await mfa())) return;
+    const p: Record<string, unknown> = { id: b?.id ?? '' };
+    for (const [k, el] of Object.entries(f)) p[k] = (el as HTMLInputElement).value.trim();
+    try { const r = await rpc<Box>('box_save', { p }); close(); toast(`${tx('saved')} · ${r.code}`); await refresh(); } catch { /* shown */ }
+  });
+}
+
+function showBox(b: Box) {
+  const mine = b.destroy_requested_by === me.employee?.id;
+  const rows: [string, string | null | undefined][] = [[tx('ownerUnit'), b.unit_name], [tx('place'), place(b)], [tx('docRange'), [b.doc_from && d(b.doc_from), b.doc_to && d(b.doc_to)].filter(Boolean).join(' – ')],
+    [tx('destroyAfter'), b.destroy_after ? d(b.destroy_after) : null], [tx('holder'), b.holder_name ? `${b.holder_name} · ${tx('since')} ${d(b.out_at)}${b.due_back ? ' · ' + tx('dueBack') + ' ' + d(b.due_back) : ''}` : null],
+    [tx('destroyReason'), b.destroy_reason ? `${b.destroy_reason} (${b.destroy_requested_by_name})` : null], [tx('approvedBy'), b.destroy_decided_by_name],
+    [tx('destroyedOn'), b.destroyed_on ? d(b.destroyed_on) : null], [t('note'), b.note]];
+  const hist = loanHist.filter((l) => l.box_id === b.id);
+  const { close } = sheet(`${b.code} · ${b.title}`, [
+    h('div', { class: 'row' }, boxPill(b)),
+    h('div', { class: 'fg' }, rows.filter(([, v]) => v).map(([l, v]) => h('div', { class: 'fl' }, h('label', null, l), h('div', null, v!)))),
+    b.contents ? [h('div', { class: 'dsec' }, tx('contents')), h('div', { class: 'sm prewrap' }, b.contents)] : null,
+    hist.length ? [h('div', { class: 'dsec' }, tx('loanHistory')), h('ul', { class: 'list' }, hist.map((l) => h('li', null, h('div', { class: 'grow sm' },
+      `${l.employee_name} · ${d(l.out_at)} → ${l.returned_at ? d(l.returned_at) : tx('bOut')}`))))] : null,
+    b.destroy_status === 'waiting' && mine ? h('div', { class: 'mut sm' }, tx('needOther')) : null,
+  ] as Node[], [
+    b.status !== 'destroyed' ? h('button', { type: 'button', class: 'btn', onclick: () => printBoxes([b]) }, tx('printSticker')) : null,
+    b.status === 'stored' && !b.destroy_id ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editBox(b); } }, t('edit')) : null,
+    b.status === 'stored' && !b.destroy_id ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); lendBox(b); } }, tx('lend')) : null,
+    b.status === 'out' ? h('button', { type: 'button', class: 'btn p', onclick: async () => { if (!(await mfa())) return; try { await rpc('box_return', { p_box: b.id, p_note: null }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('returnBox')) : null,
+    b.status === 'stored' && !b.destroy_id ? h('button', { type: 'button', class: 'btn d', onclick: () => { close(); askDestroy(b); } }, tx('askDestroy')) : null,
+    b.destroy_status === 'waiting' && !mine ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); decideDestroy(b, false); } }, tx('turnDown')) : null,
+    b.destroy_status === 'waiting' && !mine ? h('button', { type: 'button', class: 'btn p', onclick: () => { close(); decideDestroy(b, true); } }, tx('approve')) : null,
+    b.destroy_status === 'approved' ? h('button', { type: 'button', class: 'btn p', onclick: () => { close(); recordDestroyed(b); } }, tx('recordDestroyed')) : null,
+  ] as Node[]);
+}
+
+function lendBox(b: Box) {
+  const who = h('select', { required: true }, opt('', '—', true), emps.map((e) => opt(e.id, e.full_name)));
+  const due = h('input', { type: 'date' }), note = h('input');
+  const { close } = sheet(`${tx('lend')} · ${b.code}`, [h('div', { class: 'fg' }, field(tx('lendTo'), who), field(tx('dueBack'), due), field(t('note'), note, { full: true }))],
+    [h('button', { type: 'submit', class: 'btn p' }, tx('lend'))], async () => {
+      if (!(await mfa())) return;
+      try { await rpc('box_lend', { p_box: b.id, p_employee: who.value, p_due: due.value || null, p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+    });
+}
+
+function askDestroy(b: Box) {
+  const why = h('textarea', { rows: 2, required: true }, b.destroy_after && b.destroy_after <= today0() ? tx('periodOver') : '');
+  const { close } = sheet(`${tx('askDestroy')} · ${b.code}`, [h('div', { class: 'mut sm' }, tx('destroyHelp')), field(tx('destroyReason'), why, { full: true })],
+    [h('button', { type: 'submit', class: 'btn d' }, tx('askDestroy'))], async () => {
+      if (!(await mfa())) return;
+      try { await rpc('box_destroy_request', { p_box: b.id, p_reason: why.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+    });
+}
+
+function decideDestroy(b: Box, ok: boolean) {
+  const note = h('textarea', { rows: 2, required: !ok });
+  const { close } = sheet(`${ok ? tx('approve') : tx('turnDown')} · ${b.code}`, [
+    h('div', { class: 'sm' }, `${b.title} · ${tx('destroyReason')}: ${b.destroy_reason ?? ''} (${b.destroy_requested_by_name ?? ''})`),
+    field(ok ? t('note') : tx('reason'), note, { full: true })],
+  [h('button', { type: 'submit', class: ok ? 'btn p' : 'btn d' }, ok ? tx('approve') : tx('turnDown'))], async () => {
+    if (!(await mfa())) return;
+    try { await rpc('box_destroy_decide', { p_id: b.destroy_id, p_approve: ok, p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+function recordDestroyed(b: Box) {
+  const method = h('input', { required: true, placeholder: tx('methodHint') }), witness = h('input'), on = h('input', { type: 'date', required: true, value: today0(), max: today0() });
+  const { close } = sheet(`${tx('recordDestroyed')} · ${b.code}`, [h('div', { class: 'fg' }, field(tx('method'), method), field(tx('witness'), witness), field(tx('destroyedOn'), on)),
+    h('div', { class: 'mut sm' }, tx('egrcNote'))], [h('button', { type: 'submit', class: 'btn p' }, tx('recordDestroyed'))], async () => {
+    if (!(await mfa())) return;
+    try { await rpc('box_destroyed', { p_id: b.destroy_id, p_method: method.value, p_witness: witness.value, p_on: on.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+async function printBoxes(list: Box[]) {
+  printNodes(await Promise.all(list.map(async (b) => h('div', { class: 'boxprint' },
+    h('div', { class: 'bx-top' }, tx('archiveBox')),
+    h('div', { class: 'bx-row' }, await qrImg('AB:' + b.code, 'bx-qr'), h('div', null,
+      h('div', { class: 'bx-code' }, b.code), h('div', { class: 'bx-title' }, b.title),
+      h('div', null, place(b)), b.unit_name ? h('div', null, b.unit_name) : null,
+      b.destroy_after ? h('div', null, `${tx('destroyAfter')}: ${d(b.destroy_after)}`) : null))))));
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));
