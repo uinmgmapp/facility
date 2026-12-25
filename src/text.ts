@@ -1,6 +1,13 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  floorPlans: 'Floor plans', level: 'Level', pins: 'pins', noPicture: 'No picture yet', noPlans: 'No floor plans yet. Add a picture of each floor, then place equipment and checkpoints on it.',
+  addFloor: 'Add floor plan', floorName: 'Floor name', floorHint: 'For example Floor 3', levelHelp: 'Sets the order of floors. Use 0 for ground, -1 for basement.',
+  planPicture: 'Picture of the floor', pictureHelp: 'PNG or JPG. Large pictures are made smaller (up to 4000 px).', pictureReplace: 'Choose a picture only to replace the current one.',
+  pictureBig: 'This picture is too large. Use one under 10 MB.', pictureFail: 'The picture could not be loaded.', removeFloor: 'Remove floor plan',
+  removeFloorAsk: 'Remove this floor plan, its picture and all its pins?', addPin: 'Place on plan', tapPlan: 'Tap the plan…', tapToPlace: 'Tap the plan where it is.',
+  tapNewPlace: 'Tap the new place for', notePin: 'Note', noteHint: 'For example Fire extinguisher', pinLabel: 'Label', movePin: 'Move', removePin: 'Remove from plan',
+  openEquip: 'Open equipment', notPlaced: 'Not on any plan yet',
   archive: 'Archive boxes', boxes: 'Boxes', onLoan: 'Out on loan', destruction: 'Destruction', newBox: 'New box', boxTitle: 'Box title', ownerUnit: 'Owner unit',
   room: 'Room', shelf: 'Shelf', docFrom: 'Documents from', docTo: 'Documents to', destroyAfter: 'Destroy after', destroyAfterHelp: 'The end of the keeping period. The box shows as due for destruction from this date.',
   contents: 'Contents', contentsHint: 'One item per line, for example Payroll slips Jan–Dec 2019', place: 'Kept at', docRange: 'Documents dated',
@@ -65,6 +72,13 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  floorPlans: 'แผนผังชั้น', level: 'ชั้น', pins: 'หมุด', noPicture: 'ยังไม่มีรูป', noPlans: 'ยังไม่มีแผนผัง เพิ่มรูปของแต่ละชั้น แล้ววางอุปกรณ์และจุดตรวจบนแผนผัง',
+  addFloor: 'เพิ่มแผนผังชั้น', floorName: 'ชื่อชั้น', floorHint: 'เช่น ชั้น 3', levelHelp: 'ใช้เรียงลำดับชั้น ใส่ 0 สำหรับชั้นล่าง -1 สำหรับชั้นใต้ดิน',
+  planPicture: 'รูปแผนผังชั้น', pictureHelp: 'PNG หรือ JPG รูปใหญ่จะถูกย่อ (ไม่เกิน 4000 px)', pictureReplace: 'เลือกรูปเมื่อต้องการแทนรูปเดิมเท่านั้น',
+  pictureBig: 'รูปใหญ่เกินไป ใช้รูปที่เล็กกว่า 10 MB', pictureFail: 'โหลดรูปไม่ได้', removeFloor: 'ลบแผนผังชั้น',
+  removeFloorAsk: 'ลบแผนผังชั้นนี้ รูป และหมุดทั้งหมดหรือไม่', addPin: 'วางบนแผนผัง', tapPlan: 'แตะที่แผนผัง…', tapToPlace: 'แตะตำแหน่งบนแผนผัง',
+  tapNewPlace: 'แตะตำแหน่งใหม่ของ', notePin: 'หมายเหตุ', noteHint: 'เช่น ถังดับเพลิง', pinLabel: 'ป้ายชื่อ', movePin: 'ย้าย', removePin: 'เอาออกจากแผนผัง',
+  openEquip: 'เปิดอุปกรณ์', notPlaced: 'ยังไม่อยู่บนแผนผัง',
   archive: 'กล่องเอกสาร', boxes: 'กล่อง', onLoan: 'ถูกยืม', destruction: 'การทำลาย', newBox: 'กล่องใหม่', boxTitle: 'ชื่อกล่อง', ownerUnit: 'หน่วยงานเจ้าของ',
   room: 'ห้อง', shelf: 'ชั้นวาง', docFrom: 'เอกสารตั้งแต่', docTo: 'เอกสารถึง', destroyAfter: 'ทำลายหลัง', destroyAfterHelp: 'วันสิ้นสุดระยะเก็บรักษา กล่องจะแสดงว่าถึงกำหนดทำลายตั้งแต่วันนี้',
   contents: 'รายการเอกสาร', contentsHint: 'หนึ่งรายการต่อบรรทัด เช่น สลิปเงินเดือน ม.ค.–ธ.ค. 2019', place: 'เก็บที่', docRange: 'ช่วงวันที่เอกสาร',

@@ -56,3 +56,10 @@ td.bad{color:var(--red);font-weight:600}
   .bx-code{font-family:monospace;font-size:16pt;font-weight:700}
   .bx-title{font-size:11pt;font-weight:700}
 }
+.fstage{position:relative;line-height:0;overflow:hidden;border-radius:8px}
+.fstage.picking{cursor:crosshair;outline:2px dashed var(--acc);outline-offset:-2px}
+.fimg{width:100%;height:auto;display:block}
+.fpin{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 11px/18px var(--f-sans);text-align:center;cursor:pointer;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.fpin.sm{position:static;transform:none;display:inline-block;width:16px;height:16px;line-height:12px;font-size:9px;box-shadow:none;cursor:default}
+.fpin.k-asset{background:#2a5ea6}.fpin.k-checkpoint{background:#2c7444}.fpin.k-note{background:#c99a12}
+.hide{display:none!important}

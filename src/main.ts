@@ -85,7 +85,7 @@ const everyKey = (u: string) => ({ day: 'unitDay', week: 'unitWeek', month: 'uni
 const prioKey = (p: string) => ({ low: 'pLow', normal: 'pNormal', high: 'pHigh', urgent: 'pUrgent' } as Record<string, Key>)[p] ?? 'pNormal';
 const jobPill = (j: Job) => h('span', { class: `pill ${j.status === 'closed' ? 'grn' : j.status === 'done' ? 'blu' : j.status === 'cancelled' ? '' : isOver(j) ? 'red' : 'amb'}` },
   isOver(j) ? tx('overdue') : t(`wo_${j.status}` as Key));
-const goTab = (k: Tab) => { tab = k; siteOpen = null; history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; siteOpen = null; planOpen = null; history.replaceState(null, '', '#' + k); render(); };
 const kpi = (v: number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const toCheck = () => jobs.filter((j) => j.status === 'done' && j.completed_by !== me.employee?.id);
@@ -108,7 +108,7 @@ async function start() {
 
 async function loadAll() {
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo, sd, bx, ln, dh, un] = await Promise.all([
+  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo, sd, bx, ln, dh, un, fp, fn] = await Promise.all([
     sb.rpc('fac_sites'),
     sb.from('assets').select('id, code, name, name_th, site_id, site_name, location, make, model, serial_no, criticality, status, asset_type, group_code')
       .eq('group_code', 'GA').neq('status', 'retired').order('code').limit(5000),
@@ -134,8 +134,11 @@ async function loadAll() {
     sb.from('archive_loans').select('id, box_id, box_code, box_title, employee_name, out_at, returned_at').order('out_at', { ascending: false }).limit(300),
     sb.from('archive_destroy').select('id, box_code, box_title, destroyed_on, method, witness, decided_by_name').eq('status', 'done').order('destroyed_on', { ascending: false }).limit(100),
     sb.from('units').select('id, name').order('name'),
+    sb.from('floor_plans').select('*').order('level'),
+    sb.from('floor_pins').select('*'),
   ]);
-  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo, sd, bx, ln, dh]) if (r.error) throw r.error;
+  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, si, sl, sr, sm, lo, sd, bx, ln, dh, fp, fn]) if (r.error) throw r.error;
+  fplans = fp.data as FPlan[]; fpins = (fn.data as FPin[]).map((x) => ({ ...x, x: Number(x.x), y: Number(x.y) }));
   boxes = bx.data as Box[]; loanHist = ln.data as Loan[]; destroyHist = dh.data as DestroyRec[]; units = (un.data ?? []) as { id: string; name: string }[];
   sdet = sd.data as SiteDet[];
   stockItems = si.data as StockItem[]; stockLevels = sl.data as StockLevel[]; stockReqs = sr.data as StockReq[]; stockMoves = sm.data as StockMove[]; lowStock = lo.data as LowItem[];
@@ -143,6 +146,7 @@ async function loadAll() {
   routes = ro.data as Route[]; rounds = rd.data as Round[]; scans = sc.data as Scan[]; emps = (em.data ?? []) as Emp[];
   fsites = s.data as FSite[]; equip = e.data as Equip[]; plans = p.data as Plan[]; checklists = c.data as Checklist[]; jobs = j.data as Job[]; people = pp.data as Person[];
   if (siteOpen) siteOpen = fsites.find((x) => x.id === siteOpen!.id) ?? null;
+  if (planOpen) planOpen = fplans.find((x) => x.id === planOpen!.id) ?? null;
 }
 async function refresh() { await loadAll(); render(); }
 
@@ -151,13 +155,13 @@ function render() {
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'facility', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
-    title: siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
+    title: planOpen ? `${planOpen.site_code} · ${planOpen.name}` : siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
       : tab === 'patrols' ? (pTab === 'routes' ? editRoute() : editCheckpoint()) : tab === 'stock' ? editItem() : tab === 'archive' ? editBox() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
       : tab === 'patrols' ? (pTab === 'routes' ? tx('newRoute') : tx('newCheckpoint')) : tab === 'stock' ? tx('newItem') : tab === 'archive' ? tx('newBox') : t('newJob')))],
     tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), icon: k === 'archive' ? 'box' : undefined, onclick: () => goTab(k) })),
   });
-  mount(view, siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
+  mount(view, planOpen ? planView(planOpen) : siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
     : tab === 'equipment' ? equipmentView() : tab === 'plans' ? plansView() : tab === 'visitors' ? visitorsView() : tab === 'keys' ? keysView()
     : tab === 'patrols' ? patrolsView() : tab === 'stock' ? stockView() : tab === 'archive' ? archiveView() : jobsView());
 }
@@ -237,6 +241,7 @@ function siteView(s: FSite) {
     card(`${tx('equipAt')} (${eq.length})`, eq.length ? equipList(eq) : h('div', { class: 'empty' }, tx('noEquip')), { flush: true }),
     card(`${tx('plansAt')} (${pl.length})`, pl.length ? planTable(pl) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
     closed.length ? card(tx('recentAt'), jobList(closed), { flush: true }) : null,
+    floorPlansCard(s.id),
     ...(sdet.find((x) => x.id === s.id) ? siteProfileCards(sdet.find((x) => x.id === s.id)!) : []),
   ];
 }
@@ -1156,6 +1161,153 @@ async function printBoxes(list: Box[]) {
       h('div', { class: 'bx-code' }, b.code), h('div', { class: 'bx-title' }, b.title),
       h('div', null, place(b)), b.unit_name ? h('div', null, b.unit_name) : null,
       b.destroy_after ? h('div', null, `${tx('destroyAfter')}: ${d(b.destroy_after)}`) : null))))));
+}
+
+// ---------- floor plans ----------
+type FPlan = { id: string; site_id: string; site_code: string; name: string; level: number; image_path: string | null; width: number | null; height: number | null; note: string | null; pins: number };
+type FPin = { id: string; plan_id: string; kind: 'asset' | 'checkpoint' | 'note'; asset_id: string | null; checkpoint_id: string | null; label: string | null; x: number; y: number;
+  asset_code: string | null; asset_name: string | null; asset_status: string | null; checkpoint_code: string | null; checkpoint_name: string | null };
+let fplans: FPlan[] = [], fpins: FPin[] = [];
+let planOpen: FPlan | null = null;
+let pinMode: { kind: 'new' } | { kind: 'move'; pin: FPin } | null = null;
+const planImg = new Map<string, string>();
+
+async function planUrl(p: FPlan) {
+  if (!p.image_path) return null;
+  if (planImg.has(p.image_path)) return planImg.get(p.image_path)!;
+  const { data, error } = await sb.storage.from('floor-plans').download(p.image_path);
+  if (error || !data) return null;
+  const u = URL.createObjectURL(data); planImg.set(p.image_path, u); return u;
+}
+
+function floorPlansCard(siteId: string) {
+  const list = fplans.filter((p) => p.site_id === siteId).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  return card(`${tx('floorPlans')} (${list.length})`, list.length ? h('ul', { class: 'list' }, list.map((p) => h('li', { class: 'r', onclick: () => { planOpen = p; pinMode = null; render(); } },
+    h('div', { class: 'grow' }, h('b', null, p.name), h('div', { class: 'xs mut' }, `${tx('level')} ${p.level} · ${p.pins} ${tx('pins')}${p.image_path ? '' : ' · ' + tx('noPicture')}`))))) :
+    h('div', { class: 'empty' }, tx('noPlans')), { flush: true, acts: [h('button', { class: 'btn sm', onclick: () => editPlanFloor(undefined, siteId) }, '+ ' + tx('addFloor'))] });
+}
+
+/** Shrinks a large picture to at most 4000 px wide and saves it as JPEG, keeping small PNGs as they are. */
+async function preparePlanImage(file: File): Promise<{ blob: Blob; ext: string; w: number; h: number }> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 4000 / Math.max(bmp.width, bmp.height));
+  if (scale === 1 && file.type === 'image/png' && file.size < 4e6) return { blob: file, ext: 'png', w: bmp.width, h: bmp.height };
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('image'))), 'image/jpeg', 0.85));
+  return { blob, ext: 'jpg', w: c.width, h: c.height };
+}
+
+function editPlanFloor(p?: FPlan, siteId?: string) {
+  const name = h('input', { value: p?.name ?? '', required: true, placeholder: tx('floorHint') });
+  const level = h('input', { type: 'number', value: p?.level ?? 0 });
+  const note = h('input', { value: p?.note ?? '' });
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', required: !p }) as HTMLInputElement;
+  const { close } = sheet(p ? `${t('edit')} · ${p.name}` : tx('addFloor'), [
+    h('div', { class: 'fg' }, field(tx('floorName'), name), field(tx('level'), level, { help: tx('levelHelp') }), field(tx('planPicture'), file, { help: p ? tx('pictureReplace') : tx('pictureHelp') }),
+      field(t('note'), note)),
+  ] as Node[], [
+    p ? h('button', { type: 'button', class: 'btn d', onclick: async () => {
+      if (!confirm(tx('removeFloorAsk'))) return;
+      if (!(await mfa())) return;
+      try { const path = await rpc<string | null>('plan_delete', { p_id: p.id }); if (path) await sb.storage.from('floor-plans').remove([path]);
+        close(); planOpen = null; toast(tx('saved')); await refresh(); } catch { /* shown */ }
+    } }, tx('removeFloor')) : null,
+    h('button', { type: 'submit', class: 'btn p' }, t('save'))] as Node[], async () => {
+    if (!(await mfa())) return;
+    const sid = p?.site_id ?? siteId!;
+    const body: Record<string, unknown> = { id: p?.id ?? '', site_id: sid, name: name.value.trim(), level: level.value, note: note.value.trim() };
+    try {
+      const f = file.files?.[0];
+      if (f) {
+        if (f.size > 25e6) { toast(tx('pictureBig'), 'err'); return; }
+        const img = await preparePlanImage(f);
+        if (img.blob.size > 10e6) { toast(tx('pictureBig'), 'err'); return; }
+        const path = `${sid}/${crypto.randomUUID()}.${img.ext}`;
+        const up = await sb.storage.from('floor-plans').upload(path, img.blob, { contentType: img.ext === 'png' ? 'image/png' : 'image/jpeg', upsert: false });
+        if (up.error) { toast(errText(up.error), 'err'); return; }
+        Object.assign(body, { image_path: path, width: img.w, height: img.h });
+        if (p?.image_path) await sb.storage.from('floor-plans').remove([p.image_path]);
+      }
+      const r = await rpc<FPlan>('plan_save', { p: body }); close(); toast(tx('saved')); await refresh();
+      planOpen = fplans.find((x) => x.id === r.id) ?? null; render();
+    } catch { /* shown */ }
+  });
+}
+
+const pinLabel = (x: FPin) => (x.kind === 'asset' ? `${x.asset_code} · ${x.asset_name}` : x.kind === 'checkpoint' ? `${x.checkpoint_code} · ${x.checkpoint_name}` : x.label ?? '');
+
+function planView(p: FPlan) {
+  const site = sdet.find((s) => s.id === p.site_id);
+  const floors = fplans.filter((x) => x.site_id === p.site_id).sort((a, b) => a.level - b.level);
+  const pins = fpins.filter((x) => x.plan_id === p.id);
+  const placedA = new Set(fpins.filter((x) => x.asset_id).map((x) => x.asset_id)), placedC = new Set(fpins.filter((x) => x.checkpoint_id).map((x) => x.checkpoint_id));
+  const freeEq = equip.filter((e) => e.site_id === p.site_id && !placedA.has(e.id)), freeCp = cps.filter((c) => c.site_id === p.site_id && c.active && !placedC.has(c.id));
+  const stage = h('div', { class: 'fstage' + (pinMode ? ' picking' : '') });
+  const img = h('img', { class: 'fimg', alt: p.name }) as HTMLImageElement;
+  stage.appendChild(img);
+  for (const x of pins) {
+    const dot = h('button', { class: `fpin k-${x.kind}`, title: pinLabel(x), onclick: (e: Event) => { e.stopPropagation(); showPin(x); } },
+      x.kind === 'asset' ? 'E' : x.kind === 'checkpoint' ? 'C' : 'i');
+    dot.style.left = `${x.x * 100}%`; dot.style.top = `${x.y * 100}%`;
+    stage.appendChild(dot);
+  }
+  stage.addEventListener('click', (e: MouseEvent) => {
+    if (!pinMode) return;
+    const r = img.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const mode = pinMode; pinMode = null;
+    if (mode.kind === 'move') void savePin({ id: mode.pin.id, plan_id: p.id, kind: mode.pin.kind, x, y });
+    else newPin(p, x, y, freeEq, freeCp);
+  });
+  if (p.image_path) void planUrl(p).then((u) => { if (u) img.src = u; else stage.replaceChildren(h('div', { class: 'empty' }, tx('pictureFail'))); });
+  else stage.replaceChildren(h('div', { class: 'empty' }, tx('noPicture')));
+  return [
+    h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { planOpen = null; pinMode = null; render(); } }, '← ' + (site ? `${site.code} · ${sdName(site)}` : tx('back'))),
+      h('select', { onchange: (e: Event) => { planOpen = floors.find((x) => x.id === (e.target as HTMLSelectElement).value) ?? p; pinMode = null; render(); } },
+        floors.map((x) => opt(x.id, x.name, x.id === p.id))),
+      h('button', { class: 'btn' + (pinMode?.kind === 'new' ? ' p' : ''), disabled: !p.image_path, onclick: () => { pinMode = pinMode ? null : { kind: 'new' }; render(); } }, pinMode?.kind === 'new' ? tx('tapPlan') : '+ ' + tx('addPin')),
+      h('button', { class: 'btn ghost', onclick: () => editPlanFloor(p) }, t('edit'))),
+    pinMode ? h('div', { class: 'banner info' }, pinMode.kind === 'move' ? `${tx('tapNewPlace')}: ${pinLabel(pinMode.pin)}` : tx('tapToPlace')) : null,
+    card(null, stage, { flush: true }),
+    h('div', { class: 'row xs mut' }, h('span', null, h('i', { class: 'fpin k-asset sm' }, 'E'), ' ', tx('kpiEquip')), h('span', null, h('i', { class: 'fpin k-checkpoint sm' }, 'C'), ' ', tx('checkpoints')),
+      h('span', null, h('i', { class: 'fpin k-note sm' }, 'i'), ' ', tx('notePin'))),
+    pins.length ? card(`${tx('pins')} (${pins.length})`, h('ul', { class: 'list' }, pins.map((x) => h('li', { class: 'r', onclick: () => showPin(x) }, h('div', { class: 'grow' }, pinLabel(x)),
+      h('span', { class: 'xs mut' }, x.kind === 'asset' ? tx('kpiEquip') : x.kind === 'checkpoint' ? tx('checkpoints') : tx('notePin'))))), { flush: true }) : null,
+    freeEq.length || freeCp.length ? h('div', { class: 'mut sm' }, `${tx('notPlaced')}: ${freeEq.length} ${tx('kpiEquip').toLowerCase()}, ${freeCp.length} ${tx('checkpoints').toLowerCase()}`) : null,
+  ];
+}
+
+async function savePin(body: Record<string, unknown>) {
+  if (!(await mfa())) return;
+  try { await rpc('pin_save', { p: body }); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+}
+
+function newPin(p: FPlan, x: number, y: number, freeEq: Equip[], freeCp: Checkpoint[]) {
+  const kind = h('select', null, opt('asset', tx('kpiEquip'), true), opt('checkpoint', tx('checkpoints')), opt('note', tx('notePin'))) as HTMLSelectElement;
+  const eqSel = h('select', null, opt('', '—', true), freeEq.map((e) => opt(e.id, `${e.code} · ${e.name}`)), equip.filter((e) => e.site_id === p.site_id && !freeEq.includes(e)).map((e) => opt(e.id, `${e.code} · ${e.name} (${tx('movePin')})`))) as HTMLSelectElement;
+  const cpSel = h('select', null, opt('', '—', true), freeCp.map((c) => opt(c.id, `${c.code} · ${c.name}`)), cps.filter((c) => c.site_id === p.site_id && !freeCp.includes(c)).map((c) => opt(c.id, `${c.code} · ${c.name} (${tx('movePin')})`))) as HTMLSelectElement;
+  const label = h('input', { placeholder: tx('noteHint') }) as HTMLInputElement;
+  const fEq = field(tx('kpiEquip'), eqSel), fCp = field(tx('checkpoints'), cpSel), fLb = field(tx('pinLabel'), label);
+  const sync = () => { fEq.classList.toggle('hide', kind.value !== 'asset'); fCp.classList.toggle('hide', kind.value !== 'checkpoint'); fLb.classList.toggle('hide', kind.value !== 'note'); };
+  kind.addEventListener('change', sync); sync();
+  const { close } = sheet(tx('addPin'), [h('div', { class: 'fg' }, field(tx('kind'), kind), fEq, fCp, fLb)],
+    [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+      close();
+      await savePin({ plan_id: p.id, kind: kind.value, asset_id: eqSel.value || null, checkpoint_id: cpSel.value || null, label: label.value, x, y });
+    });
+}
+
+function showPin(x: FPin) {
+  const e = x.asset_id ? equip.find((q) => q.id === x.asset_id) : null;
+  const { close } = sheet(pinLabel(x), [
+    h('div', { class: 'sm mut' }, x.kind === 'asset' ? tx('kpiEquip') : x.kind === 'checkpoint' ? tx('checkpoints') : tx('notePin')),
+    x.kind === 'asset' && x.asset_status ? h('div', { class: 'sm' }, `${tx('status')}: ${x.asset_status}`) : null,
+  ] as Node[], [
+    e ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); planOpen = null; siteOpen = null; q = e.code; goTab('equipment'); } }, tx('openEquip')) : null,
+    h('button', { type: 'button', class: 'btn', onclick: () => { close(); pinMode = { kind: 'move', pin: x }; render(); } }, tx('movePin')),
+    h('button', { type: 'button', class: 'btn d', onclick: async () => { if (!(await mfa())) return; try { await rpc('pin_delete', { p_id: x.id }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('removePin')),
+  ] as Node[]);
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));
