@@ -939,7 +939,11 @@ function siteMapCard(height: string, list: SiteDet[]) {
     h('div', { class: 'xs mut' }, tx('mapNote'))]);
   if (pts.length) setTimeout(() => {
     const map = L.map(box, { scrollWheelZoom: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+      // The page sends no referrer; OpenStreetMap's tile policy needs one, so tiles send our site address only.
+      referrerPolicy: 'strict-origin',
+    }).addTo(map);
     const col: Record<string, string> = { Critical: '#b3261e', High: '#e0711b', Medium: '#c99a12', Low: '#2c7444' };
     const group = L.featureGroup(pts.map((s) => L.circleMarker([s.lat!, s.lng!], { radius: 8, color: '#fff', weight: 2, fillColor: col[s.criticality ?? ''] ?? '#8b9792', fillOpacity: 0.95 })
       .bindTooltip(`${s.code} · ${sdName(s)}`).on('click', () => openSite(s.id)))).addTo(map);
