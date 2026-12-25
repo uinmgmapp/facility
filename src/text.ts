@@ -1,6 +1,20 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  autoCode: 'Leave blank to number it for you.', visitors: 'Visitors', keys: 'Keys and cards', patrols: 'Patrols',
+  vExpected: 'Expected', vIn: 'In the building', vOut: 'Left', vCancelled: 'Cancelled', newVisitor: 'Add visitor', walkIn: 'Check in now',
+  vName: 'Visitor name', company: 'Company', phone: 'Phone', purpose: 'Purpose of visit', host: 'Host', visitDate: 'Date',
+  checkIn: 'Check in', checkOut: 'Check out', badgeNo: 'Badge number', idChecked: 'ID card checked', printBadge: 'Print badge', cancelVisit: 'Cancel visit',
+  visitorBadge: 'VISITOR', idHelp: 'Only that an ID was checked is kept. Do not type ID card numbers.', inAt: 'In', outAt: 'Out', day: 'Day',
+  kpiVisitors: 'Visitors in the building', kpiMissed: 'Patrol rounds missed today', kpiLeaverKeys: 'Leavers still holding keys or cards',
+  newKey: 'Add item', keyNo: 'Item number', keyName: 'Name', kind: 'Kind', area: 'Doors or area', kCard: 'Key card', kKey: 'Key', kRemote: 'Remote', kOther: 'Other',
+  kAvailable: 'Available', kIssued: 'Issued', kLost: 'Lost', kRetired: 'Retired', issue: 'Issue', giveTo: 'Give to', dueBack: 'Due back', returnKey: 'Returned',
+  lostKey: 'Mark lost', holder: 'Held by', since: 'Since', retire: 'Retire this item', leaverKeys: 'Leavers still holding keys or cards', history: 'History',
+  checkpoints: 'Checkpoints', routes: 'Routes', today: 'Today', newCheckpoint: 'Add checkpoint', newRoute: 'Add route', cpName: 'Checkpoint name',
+  location: 'Where', printQr: 'Print QR codes', roundTimes: 'Round times', timesHelp: 'Start times, separated by commas, for example 08:00, 12:00, 20:00.',
+  windowMin: 'Minutes to finish a round', days: 'Days', rDone: 'Done', rMissed: 'Missed', rNow: 'In progress', rLater: 'Later', noRounds: 'No patrol rounds today.',
+  recentScans: 'Recent scans', scanHelp: 'Guards scan these QR codes with the field app, under Work > Patrol.', noCheckpoints: 'No checkpoints yet.',
+  mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun', missedRounds: 'Patrol rounds missed today',
   title: 'Facility', dashboard: 'Dashboard', work: 'My work', sites: 'Sites', equipment: 'Equipment', plans: 'Maintenance plans', jobs: 'Jobs',
   kpiOverdue: 'Jobs past due', kpiCheck: 'Jobs to check', kpiOpen: 'Open jobs', kpiDue7: 'Maintenance due in 7 days', kpiEquip: 'Equipment',
   toCheck: 'Finished, waiting for your check', overdueJobs: 'Past due', unassignedJobs: 'Not assigned yet', allClear: 'Nothing is waiting for you.',
@@ -18,6 +32,20 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  autoCode: 'เว้นว่างเพื่อให้ระบบกำหนดรหัส', visitors: 'ผู้มาติดต่อ', keys: 'กุญแจและบัตร', patrols: 'การตรวจตรา',
+  vExpected: 'นัดไว้', vIn: 'อยู่ในอาคาร', vOut: 'ออกแล้ว', vCancelled: 'ยกเลิก', newVisitor: 'เพิ่มผู้มาติดต่อ', walkIn: 'ลงทะเบียนเข้าเลย',
+  vName: 'ชื่อผู้มาติดต่อ', company: 'บริษัท', phone: 'โทรศัพท์', purpose: 'วัตถุประสงค์', host: 'ผู้ที่มาพบ', visitDate: 'วันที่',
+  checkIn: 'ลงเวลาเข้า', checkOut: 'ลงเวลาออก', badgeNo: 'หมายเลขบัตรผู้มาติดต่อ', idChecked: 'ตรวจบัตรประชาชนแล้ว', printBadge: 'พิมพ์บัตร', cancelVisit: 'ยกเลิกการนัด',
+  visitorBadge: 'ผู้มาติดต่อ', idHelp: 'ระบบเก็บเพียงว่าได้ตรวจบัตรแล้ว อย่าพิมพ์เลขบัตรประชาชน', inAt: 'เข้า', outAt: 'ออก', day: 'วัน',
+  kpiVisitors: 'ผู้มาติดต่อที่อยู่ในอาคาร', kpiMissed: 'รอบตรวจตราที่พลาดวันนี้', kpiLeaverKeys: 'ผู้ลาออกที่ยังถือกุญแจหรือบัตร',
+  newKey: 'เพิ่มรายการ', keyNo: 'หมายเลข', keyName: 'ชื่อ', kind: 'ประเภท', area: 'ประตูหรือพื้นที่', kCard: 'คีย์การ์ด', kKey: 'กุญแจ', kRemote: 'รีโมต', kOther: 'อื่นๆ',
+  kAvailable: 'ว่าง', kIssued: 'จ่ายแล้ว', kLost: 'สูญหาย', kRetired: 'เลิกใช้', issue: 'จ่าย', giveTo: 'จ่ายให้', dueBack: 'กำหนดคืน', returnKey: 'รับคืน',
+  lostKey: 'แจ้งสูญหาย', holder: 'ผู้ถือ', since: 'ตั้งแต่', retire: 'เลิกใช้รายการนี้', leaverKeys: 'ผู้ลาออกที่ยังถือกุญแจหรือบัตร', history: 'ประวัติ',
+  checkpoints: 'จุดตรวจ', routes: 'เส้นทาง', today: 'วันนี้', newCheckpoint: 'เพิ่มจุดตรวจ', newRoute: 'เพิ่มเส้นทาง', cpName: 'ชื่อจุดตรวจ',
+  location: 'ตำแหน่ง', printQr: 'พิมพ์ QR โค้ด', roundTimes: 'เวลารอบ', timesHelp: 'เวลาเริ่มแต่ละรอบ คั่นด้วยจุลภาค เช่น 08:00, 12:00, 20:00',
+  windowMin: 'จำนวนนาทีที่ต้องเดินให้ครบรอบ', days: 'วัน', rDone: 'ครบ', rMissed: 'พลาด', rNow: 'กำลังเดิน', rLater: 'ยังไม่ถึงเวลา', noRounds: 'วันนี้ไม่มีรอบตรวจตรา',
+  recentScans: 'การสแกนล่าสุด', scanHelp: 'เจ้าหน้าที่สแกน QR โค้ดเหล่านี้ด้วยแอปภาคสนาม ที่ งาน > ตรวจตรา', noCheckpoints: 'ยังไม่มีจุดตรวจ',
+  mon: 'จ', tue: 'อ', wed: 'พ', thu: 'พฤ', fri: 'ศ', sat: 'ส', sun: 'อา', missedRounds: 'รอบตรวจตราที่พลาดวันนี้',
   title: 'อาคารสถานที่', dashboard: 'แดชบอร์ด', work: 'งานของฉัน', sites: 'สถานที่', equipment: 'อุปกรณ์', plans: 'แผนบำรุงรักษา', jobs: 'งาน',
   kpiOverdue: 'งานที่เลยกำหนด', kpiCheck: 'งานที่รอตรวจรับ', kpiOpen: 'งานที่เปิดอยู่', kpiDue7: 'บำรุงรักษาที่ถึงกำหนดใน 7 วัน', kpiEquip: 'อุปกรณ์',
   toCheck: 'เสร็จแล้ว รอคุณตรวจรับ', overdueJobs: 'เลยกำหนด', unassignedJobs: 'ยังไม่ได้มอบหมาย', allClear: 'ไม่มีงานรอคุณ',

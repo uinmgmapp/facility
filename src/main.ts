@@ -8,6 +8,7 @@ import { t, lang, type Key } from './shared/i18n';
 import { shell, card, field, sheet } from './shared/shell';
 import { navGroups } from './shared/nav';
 import { tx, type TKey } from './text';
+import QRCode from 'qrcode';
 
 type FSite = { id: string; code: string; name: string; name_th: string | null; site_type: string | null; status: string; equipment: number;
   open_jobs: number; overdue: number; to_check: number; next_due: string | null; last_done: string | null; plans: number };
@@ -23,8 +24,19 @@ type Job = { id: string; ref: string; kind: string; status: string; priority: st
   assignee_id: string | null; assignee_name: string | null; created_by_name: string | null; created_at: string; results: Record<string, unknown> | null;
   findings: string | null; completed_at: string | null; completed_by: string | null; verified_at: string | null; verify_note: string | null; updated_at: string };
 type Person = { id: string; full_name: string; field_role: string };
+type Visitor = { id: string; ref: string; site_id: string; site_code: string; site_name: string; full_name: string; company: string | null; phone: string | null;
+  purpose: string | null; host_id: string | null; host_name: string | null; expected_on: string; status: 'expected' | 'in' | 'out' | 'cancelled'; badge_no: string | null;
+  id_checked: boolean; checked_in_at: string | null; checked_out_at: string | null; note: string | null; created_by_name: string | null };
+type KeyItem = { id: string; code: string; kind: string; label: string; site_id: string | null; site_code: string | null; site_name: string | null; area: string | null;
+  status: string; note: string | null; issue_id: string | null; holder_id: string | null; holder_name: string | null; holder_status: string | null; issued_at: string | null; due_back: string | null };
+type LeaverKey = { issue_id: string; key_code: string; key_label: string; employee_name: string; left_on: string | null; issued_at: string };
+type Checkpoint = { id: string; site_id: string; site_code: string; site_name: string; code: string; name: string; location: string | null; active: boolean };
+type Route = { id: string; site_id: string; site_code: string; site_name: string; name: string; checkpoints: string[]; times: string[]; days: number[]; window_min: number; active: boolean };
+type Round = { route_id: string; route_name: string; site_id: string; site_code: string; site_name: string; round_at: string; starts: string; ends: string; total: number; scanned: number; state: 'done' | 'missed' | 'now' | 'later' };
+type Scan = { id: string; checkpoint_code: string; checkpoint_name: string; site_id: string; employee_name: string; scanned_at: string; device_time: string | null };
+type Emp = { id: string; full_name: string };
 
-const TABS = ['dashboard', 'work', 'sites', 'equipment', 'plans', 'jobs'] as const;
+const TABS = ['dashboard', 'work', 'sites', 'equipment', 'plans', 'jobs', 'visitors', 'keys', 'patrols'] as const;
 const SIDE: readonly string[] = ['dashboard', 'work'];
 type Tab = typeof TABS[number];
 const OPEN = ['open', 'in_progress', 'on_hold'];
@@ -34,6 +46,8 @@ let me: Whoami;
 let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'dashboard';
 let fsites: FSite[] = [], equip: Equip[] = [], plans: Plan[] = [], checklists: Checklist[] = [], jobs: Job[] = [], people: Person[] = [];
 let siteOpen: FSite | null = null;
+let visitors: Visitor[] = [], keys: KeyItem[] = [], leaverKeys: LeaverKey[] = [], cps: Checkpoint[] = [], routes: Route[] = [], rounds: Round[] = [], scans: Scan[] = [], emps: Emp[] = [];
+let vDay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 let q = '', siteFilter = '';
 
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // Bangkok day
@@ -68,7 +82,7 @@ async function start() {
 
 async function loadAll() {
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const [s, e, p, c, j, pp] = await Promise.all([
+  const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em] = await Promise.all([
     sb.rpc('fac_sites'),
     sb.from('assets').select('id, code, name, name_th, site_id, site_name, location, make, model, serial_no, criticality, status, asset_type, group_code')
       .eq('group_code', 'GA').neq('status', 'retired').order('code').limit(5000),
@@ -76,8 +90,18 @@ async function loadAll() {
     sb.from('checklists').select('*').order('name'),
     sb.from('work_orders').select('*').or(`status.in.(open,in_progress,on_hold,done),updated_at.gte.${since}`).order('created_at', { ascending: false }).limit(1000),
     sb.rpc('fac_people'),
+    sb.from('visitors').select('*').or(`expected_on.eq.${vDay},status.in.(expected,in)`).order('expected_on').order('created_at').limit(1000),
+    sb.from('keys').select('*').order('code').limit(5000),
+    sb.rpc('fac_leaver_keys'),
+    sb.from('checkpoints').select('*').order('code'),
+    sb.from('patrol_routes').select('*').order('name'),
+    sb.rpc('patrol_today'),
+    sb.from('patrol_scans').select('id, checkpoint_code, checkpoint_name, site_id, employee_name, scanned_at, device_time').order('scanned_at', { ascending: false }).limit(50),
+    sb.rpc('fac_staff'),
   ]);
-  for (const r of [s, e, p, c, j, pp]) if (r.error) throw r.error;
+  for (const r of [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc]) if (r.error) throw r.error;
+  visitors = vi.data as Visitor[]; keys = ky.data as KeyItem[]; leaverKeys = lk.data as LeaverKey[]; cps = cp.data as Checkpoint[];
+  routes = ro.data as Route[]; rounds = rd.data as Round[]; scans = sc.data as Scan[]; emps = (em.data ?? []) as Emp[];
   fsites = s.data as FSite[]; equip = e.data as Equip[]; plans = p.data as Plan[]; checklists = c.data as Checklist[]; jobs = j.data as Job[]; people = pp.data as Person[];
   if (siteOpen) siteOpen = fsites.find((x) => x.id === siteOpen!.id) ?? null;
 }
@@ -89,11 +113,14 @@ function render() {
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'facility', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
-    acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : t('newJob')))],
+    acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
+      : tab === 'patrols' ? editCheckpoint() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
+      : tab === 'patrols' ? tx('newCheckpoint') : t('newJob')))],
     tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   mount(view, siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
-    : tab === 'equipment' ? equipmentView() : tab === 'plans' ? plansView() : jobsView());
+    : tab === 'equipment' ? equipmentView() : tab === 'plans' ? plansView() : tab === 'visitors' ? visitorsView() : tab === 'keys' ? keysView()
+    : tab === 'patrols' ? patrolsView() : jobsView());
 }
 
 // ---------- dashboard ----------
@@ -108,7 +135,10 @@ function dashboardView() {
       kpi(toCheck().length, tx('kpiCheck'), toCheck().length ? 'amb' : '', () => goTab('work')),
       kpi(open.length, tx('kpiOpen'), '', () => goTab('jobs')),
       kpi(due7.length, tx('kpiDue7'), '', () => goTab('plans')),
-      kpi(equip.length, tx('kpiEquip'), '', () => goTab('equipment'))),
+      kpi(equip.length, tx('kpiEquip'), '', () => goTab('equipment')),
+      kpi(visitors.filter((v) => v.status === 'in').length, tx('kpiVisitors'), '', () => goTab('visitors')),
+      kpi(rounds.filter((r) => r.state === 'missed').length, tx('kpiMissed'), rounds.some((r) => r.state === 'missed') ? 'red' : '', () => goTab('patrols')),
+      kpi(leaverKeys.length, tx('kpiLeaverKeys'), leaverKeys.length ? 'red' : '', () => goTab('keys'))),
     h('div', { class: 'banner info' }, tx('movedHelp')),
     busy.length ? card(tx('sites'), siteList(busy), { flush: true }) : null,
     over.length ? card(`${tx('overdueJobs')} (${over.length})`, jobList(over), { flush: true }) : null,
@@ -118,8 +148,11 @@ function dashboardView() {
 // ---------- my work ----------
 function workView() {
   const chk = toCheck(), over = jobs.filter(isOver), un = jobs.filter((j) => OPEN.includes(j.status) && !j.assignee_id);
-  if (!chk.length && !over.length && !un.length) return h('div', { class: 'empty' }, tx('allClear'));
+  const missed = rounds.filter((r) => r.state === 'missed');
+  if (!chk.length && !over.length && !un.length && !missed.length && !leaverKeys.length) return h('div', { class: 'empty' }, tx('allClear'));
   return [
+    missed.length ? card(`${tx('missedRounds')} (${missed.length})`, roundList(missed), { flush: true }) : null,
+    leaverKeys.length ? card(`${tx('leaverKeys')} (${leaverKeys.length})`, leaverKeyList(), { flush: true }) : null,
     chk.length ? card(`${tx('toCheck')} (${chk.length})`, jobList(chk), { flush: true }) : null,
     over.length ? card(`${tx('overdueJobs')} (${over.length})`, jobList(over), { flush: true }) : null,
     un.length ? card(`${tx('unassignedJobs')} (${un.length})`, jobList(un), { flush: true }) : null,
@@ -393,6 +426,253 @@ function newJob(pre: { site_id?: string; asset_id?: string } = {}) {
     for (const [k, el] of Object.entries(f)) p[k] = el.value.trim();
     try { await rpc('admin_new_work', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
   });
+}
+
+// ---------- printing (badges and checkpoint QR codes) ----------
+function printNodes(nodes: Node[]) {
+  const box = h('div', { class: 'printbox' }, nodes);
+  document.body.appendChild(box);
+  document.body.classList.add('printing');
+  window.addEventListener('afterprint', () => { box.remove(); document.body.classList.remove('printing'); }, { once: true });
+  window.print();
+}
+const qrImg = async (text: string, cls: string) => h('img', { class: cls, alt: text, src: await QRCode.toDataURL(text, { margin: 1, width: 280, errorCorrectionLevel: 'M' }) });
+
+// ---------- visitors ----------
+const vPill = (v: Visitor) => h('span', { class: `pill ${v.status === 'in' ? 'grn' : v.status === 'expected' ? 'amb' : ''}` },
+  tx(({ expected: 'vExpected', in: 'vIn', out: 'vOut', cancelled: 'vCancelled' } as const)[v.status]));
+const tm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+
+function visitorList(list: Visitor[]) {
+  return h('ul', { class: 'list' }, list.map((v) => h('li', { class: 'r', onclick: () => showVisitor(v) },
+    h('div', { class: 'grow' },
+      h('div', null, h('b', null, v.full_name), v.company ? ` · ${v.company}` : '', v.badge_no ? [' ', h('span', { class: 'pill' }, v.badge_no)] : null),
+      h('div', { class: 'xs mut' }, [v.ref, v.site_code, v.host_name ? `${tx('host')}: ${v.host_name}` : null, v.purpose,
+        v.expected_on !== vDay ? d(v.expected_on) : null, v.checked_in_at ? `${tx('inAt')} ${tm(v.checked_in_at)}` : null,
+        v.checked_out_at ? `${tx('outAt')} ${tm(v.checked_out_at)}` : null].filter(Boolean).join(' · '))),
+    vPill(v))));
+}
+
+function visitorsView() {
+  const day = h('input', { type: 'date', value: vDay, onchange: async (e: Event) => { vDay = (e.target as HTMLInputElement).value || vDay; await refresh(); } });
+  const ql = q.toLowerCase();
+  const m = (v: Visitor) => (!siteFilter || v.site_id === siteFilter) && (!ql || [v.full_name, v.company, v.host_name, v.ref, v.badge_no].some((x) => x && x.toLowerCase().includes(ql)));
+  const inside = visitors.filter((v) => v.status === 'in' && m(v));
+  const expected = visitors.filter((v) => v.status === 'expected' && v.expected_on <= vDay && m(v));
+  const later = visitors.filter((v) => v.status === 'expected' && v.expected_on > vDay && m(v));
+  const gone = visitors.filter((v) => (v.status === 'out' || v.status === 'cancelled') && v.expected_on === vDay && m(v));
+  const bar = searchBar(true); bar.prepend(day);
+  return [bar,
+    card(`${tx('vIn')} (${inside.length})`, inside.length ? visitorList(inside) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+    card(`${tx('vExpected')} (${expected.length})`, expected.length ? visitorList(expected) : h('div', { class: 'empty' }, t('nothing')), { flush: true }),
+    later.length ? card(`${tx('vExpected')} · ${t('nextDue')} (${later.length})`, visitorList(later), { flush: true }) : null,
+    gone.length ? card(`${tx('vOut')} (${gone.length})`, visitorList(gone), { flush: true }) : null];
+}
+
+function editVisitor(v?: Visitor) {
+  const f = {
+    full_name: h('input', { value: v?.full_name ?? '', required: true }),
+    company: h('input', { value: v?.company ?? '' }),
+    phone: h('input', { value: v?.phone ?? '', type: 'tel' }),
+    purpose: h('input', { value: v?.purpose ?? '' }),
+    site_id: h('select', { required: true }, fsites.map((s) => opt(s.id, `${s.code} · ${sname(s)}`, s.id === (v?.site_id ?? siteFilter)))),
+    host_id: h('select', null, opt('', t('none'), !v?.host_id), emps.map((e) => opt(e.id, e.full_name, e.id === v?.host_id))),
+    expected_on: h('input', { type: 'date', value: v?.expected_on ?? vDay }),
+    note: h('input', { value: v?.note ?? '' }),
+  };
+  const now = h('input', { type: 'checkbox', checked: !v });
+  const badge = h('input', { value: '' }), idc = h('input', { type: 'checkbox' });
+  const nowBox = h('div', { class: 'fg' }, field(tx('badgeNo'), badge), h('label', { class: 'fl chkline' }, idc, ' ', tx('idChecked')));
+  now.addEventListener('change', () => nowBox.classList.toggle('hide', !now.checked));
+  const { close } = sheet(v ? `${t('edit')} · ${v.ref}` : tx('newVisitor'), [
+    h('div', { class: 'fg' }, field(tx('vName'), f.full_name), field(tx('company'), f.company), field(tx('phone'), f.phone), field(tx('purpose'), f.purpose),
+      field(t('site'), f.site_id), field(tx('host'), f.host_id), field(tx('visitDate'), f.expected_on), field(t('note'), f.note)),
+    v ? null : h('label', { class: 'chkline' }, now, ' ', tx('walkIn')), v ? null : nowBox,
+    h('div', { class: 'mut sm' }, tx('idHelp')),
+  ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    const p: Record<string, unknown> = { id: v?.id ?? '' };
+    for (const [k, el] of Object.entries(f)) p[k] = el.value.trim();
+    if (!v && now.checked) { p.check_in = true; p.badge_no = badge.value.trim(); p.id_checked = idc.checked; }
+    try { const r = await rpc<Visitor>('visitor_save', { p }); close(); toast(tx('saved')); await refresh();
+      if (!v && now.checked) { const nv = visitors.find((x) => x.id === r.id); if (nv) printBadge(nv); } } catch { /* shown */ }
+  });
+}
+
+function showVisitor(v: Visitor) {
+  const badge = h('input', { value: v.badge_no ?? '' }), idc = h('input', { type: 'checkbox', checked: v.id_checked });
+  const { close } = sheet(`${v.ref} · ${v.full_name}`, [
+    h('div', { class: 'row' }, vPill(v), v.id_checked ? h('span', { class: 'pill grn' }, tx('idChecked')) : null),
+    h('div', { class: 'fg' }, ...[[tx('company'), v.company], [tx('phone'), v.phone], [tx('purpose'), v.purpose], [t('site'), `${v.site_code} · ${v.site_name}`],
+      [tx('host'), v.host_name], [tx('visitDate'), d(v.expected_on)], [tx('badgeNo'), v.badge_no], [tx('inAt'), v.checked_in_at ? fmtDateTime(v.checked_in_at, lang) : null],
+      [tx('outAt'), v.checked_out_at ? fmtDateTime(v.checked_out_at, lang) : null], [t('note'), v.note]]
+      .filter(([, x]) => x).map(([l, x]) => h('div', { class: 'fl' }, h('label', null, l), h('div', null, x as string)))),
+    v.status === 'expected' ? [h('div', { class: 'dsec' }, tx('checkIn')), h('div', { class: 'fg' }, field(tx('badgeNo'), badge), h('label', { class: 'fl chkline' }, idc, ' ', tx('idChecked'))),
+      h('div', { class: 'mut sm' }, tx('idHelp'))] : null,
+  ] as Node[], [
+    v.status === 'expected' ? h('button', { type: 'button', class: 'btn d', onclick: async () => { try { await rpc('visitor_cancel', { p_id: v.id }); close(); await refresh(); } catch { /* shown */ } } }, tx('cancelVisit')) : null,
+    v.status === 'expected' ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editVisitor(v); } }, t('edit')) : null,
+    v.status === 'in' ? h('button', { type: 'button', class: 'btn', onclick: () => printBadge(v) }, tx('printBadge')) : null,
+    v.status === 'expected' ? h('button', { type: 'button', class: 'btn p', onclick: async () => {
+      try { await rpc('visitor_check_in', { p_id: v.id, p_badge: badge.value.trim(), p_id_checked: idc.checked }); close(); toast(tx('saved')); await refresh();
+        const nv = visitors.find((x) => x.id === v.id); if (nv) printBadge(nv); } catch { /* shown */ } } }, tx('checkIn')) : null,
+    v.status === 'in' ? h('button', { type: 'button', class: 'btn p', onclick: async () => { try { await rpc('visitor_check_out', { p_id: v.id }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('checkOut')) : null,
+  ] as Node[]);
+}
+
+async function printBadge(v: Visitor) {
+  printNodes([h('div', { class: 'vbadge' },
+    h('div', { class: 'vb-top' }, tx('visitorBadge')),
+    h('div', { class: 'vb-name' }, v.full_name), v.company ? h('div', { class: 'vb-co' }, v.company) : null,
+    h('div', { class: 'vb-row' }, await qrImg(v.ref, 'vb-qr'), h('div', null,
+      h('div', null, `${tx('host')}: ${v.host_name ?? '—'}`), h('div', null, `${v.site_code} · ${d(v.expected_on)}`),
+      h('div', { class: 'vb-ref' }, v.ref), v.badge_no ? h('div', null, `${tx('badgeNo')}: ${v.badge_no}`) : null)))]);
+}
+
+// ---------- keys and cards ----------
+const kindKey = (k: string) => (({ card: 'kCard', key: 'kKey', remote: 'kRemote', other: 'kOther' } as Record<string, TKey>)[k] ?? 'kOther');
+const keyPill = (k: KeyItem) => h('span', { class: `pill ${k.status === 'available' ? 'grn' : k.status === 'issued' ? (k.holder_status === 'left' ? 'red' : 'blu') : k.status === 'lost' ? 'red' : ''}` },
+  tx(({ available: 'kAvailable', issued: 'kIssued', lost: 'kLost', retired: 'kRetired' } as Record<string, TKey>)[k.status] ?? 'kAvailable'));
+
+function leaverKeyList() {
+  return h('ul', { class: 'list' }, leaverKeys.map((l) => h('li', null,
+    h('div', { class: 'grow' }, h('div', null, h('b', null, l.employee_name), ` · `, h('span', { class: 'ref' }, l.key_code), ` ${l.key_label}`),
+      h('div', { class: 'xs mut' }, `${t('leftStatus')} ${d(l.left_on)} · ${tx('since')} ${d(l.issued_at)}`)),
+    h('button', { class: 'btn sm', onclick: () => returnKey(l.issue_id, false) }, tx('returnKey')),
+    h('button', { class: 'btn sm d', onclick: () => returnKey(l.issue_id, true) }, tx('lostKey')))));
+}
+
+async function returnKey(issue: string, lost: boolean) {
+  if (!(await mfa())) return;
+  try { await rpc('key_return', { p_issue: issue, p_lost: lost, p_note: null }); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+}
+
+function keysView() {
+  const ql = q.toLowerCase();
+  const list = keys.filter((k) => (!siteFilter || k.site_id === siteFilter)
+    && (!ql || [k.code, k.label, k.area, k.holder_name].some((x) => x && x.toLowerCase().includes(ql))));
+  return [searchBar(true),
+    leaverKeys.length ? card(`${tx('leaverKeys')} (${leaverKeys.length})`, leaverKeyList(), { flush: true }) : null,
+    card(`${tx('keys')} (${list.length})`, list.length ? h('div', { class: 'tw' }, h('table', { class: 't' },
+      h('thead', null, h('tr', null, [tx('keyNo'), tx('keyName'), t('site'), tx('holder'), tx('status'), ''].map((x) => h('th', null, x)))),
+      h('tbody', null, list.map((k) => h('tr', null,
+        h('td', null, h('span', { class: 'ref' }, k.code), h('div', { class: 'xs mut' }, tx(kindKey(k.kind)))),
+        h('td', null, k.label, k.area ? h('div', { class: 'xs mut' }, k.area) : null),
+        h('td', { class: 'sm' }, k.site_code ?? ''),
+        h('td', { class: 'sm' }, k.holder_name ? [k.holder_name, h('div', { class: 'xs mut' }, `${tx('since')} ${d(k.issued_at)}${k.due_back ? ' · ' + tx('dueBack') + ' ' + d(k.due_back) : ''}`)] : ''),
+        h('td', null, keyPill(k)),
+        h('td', null, h('div', { class: 'row' },
+          k.status === 'available' ? h('button', { class: 'btn sm p', onclick: () => issueKey(k) }, tx('issue')) : null,
+          k.status === 'issued' && k.issue_id ? h('button', { class: 'btn sm', onclick: () => returnKey(k.issue_id!, false) }, tx('returnKey')) : null,
+          k.status === 'issued' && k.issue_id ? h('button', { class: 'btn sm ghost', onclick: () => returnKey(k.issue_id!, true) }, tx('lostKey')) : null,
+          h('button', { class: 'btn sm ghost', onclick: () => editKey(k) }, t('edit'))))))))) : h('div', { class: 'empty' }, t('nothing')), { flush: true })];
+}
+
+function editKey(k?: KeyItem) {
+  const f = {
+    code: h('input', { value: k?.code ?? '', required: true, autocapitalize: 'characters' }),
+    label: h('input', { value: k?.label ?? '', required: true }),
+    kind: h('select', null, ['card', 'key', 'remote', 'other'].map((x) => opt(x, tx(kindKey(x)), x === (k?.kind ?? 'card')))),
+    site_id: h('select', null, siteOpts(k?.site_id ?? siteFilter)),
+    area: h('input', { value: k?.area ?? '' }),
+    note: h('input', { value: k?.note ?? '' }),
+  };
+  const retired = h('input', { type: 'checkbox', checked: k?.status === 'retired' });
+  const { close } = sheet(k ? `${t('edit')} · ${k.code}` : tx('newKey'), [
+    h('div', { class: 'fg' }, field(tx('keyNo'), f.code), field(tx('keyName'), f.label), field(tx('kind'), f.kind), field(t('site'), f.site_id),
+      field(tx('area'), f.area), field(t('note'), f.note), k && k.status !== 'issued' ? h('label', { class: 'fl chkline' }, retired, ' ', tx('retire')) : null),
+  ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await mfa())) return;
+    const p: Record<string, unknown> = { id: k?.id ?? '', retired: retired.checked };
+    for (const [n, el] of Object.entries(f)) p[n] = el.value.trim();
+    try { await rpc('key_save', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+function issueKey(k: KeyItem) {
+  const who = h('select', { required: true }, opt('', '—', true), emps.map((e) => opt(e.id, e.full_name)));
+  const due = h('input', { type: 'date' }), note = h('input');
+  const { close } = sheet(`${tx('issue')} · ${k.code} · ${k.label}`, [h('div', { class: 'fg' }, field(tx('giveTo'), who), field(tx('dueBack'), due), field(t('note'), note, { full: true }))],
+    [h('button', { type: 'submit', class: 'btn p' }, tx('issue'))], async () => {
+      if (!(await mfa())) return;
+      try { await rpc('key_issue', { p_key: k.id, p_employee: who.value, p_due: due.value || null, p_note: note.value.trim() || null }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+    });
+}
+
+// ---------- patrols ----------
+const rPill = (r: Round) => h('span', { class: `pill ${r.state === 'done' ? 'grn' : r.state === 'missed' ? 'red' : r.state === 'now' ? 'amb' : ''}` },
+  tx(({ done: 'rDone', missed: 'rMissed', now: 'rNow', later: 'rLater' } as const)[r.state]));
+function roundList(list: Round[]) {
+  return h('ul', { class: 'list' }, list.map((r) => h('li', null,
+    h('div', { class: 'grow' }, h('div', null, h('b', null, r.round_at), ` · ${r.route_name}`), h('div', { class: 'xs mut' }, `${r.site_code} · ${r.scanned}/${r.total} ${tx('checkpoints').toLowerCase()}`)),
+    rPill(r))));
+}
+const DAYS: [number, TKey][] = [[1, 'mon'], [2, 'tue'], [3, 'wed'], [4, 'thu'], [5, 'fri'], [6, 'sat'], [7, 'sun']];
+
+function patrolsView() {
+  const site = siteFilter;
+  const rd = rounds.filter((r) => !site || r.site_id === site), cp = cps.filter((c) => !site || c.site_id === site), ro = routes.filter((r) => !site || r.site_id === site);
+  const sc = scans.filter((s) => !site || s.site_id === site);
+  return [searchBar(true),
+    card(`${tx('today')} (${rd.length})`, rd.length ? roundList(rd) : h('div', { class: 'empty' }, tx('noRounds')), { flush: true }),
+    card(`${tx('routes')} (${ro.length})`, ro.length ? h('ul', { class: 'list' }, ro.map((r) => h('li', { class: 'r', onclick: () => editRoute(r) },
+      h('div', { class: 'grow' }, h('div', null, h('b', null, r.name), ` · ${r.site_code}`, r.active ? null : [' ', h('span', { class: 'pill' }, '—')]),
+        h('div', { class: 'xs mut' }, [`${r.checkpoints.length} ${tx('checkpoints').toLowerCase()}`, r.times.join(', '),
+          DAYS.filter(([n]) => r.days.includes(n)).map(([, k]) => tx(k)).join(' '), `${r.window_min} min`].join(' · ')))))) : h('div', { class: 'empty' }, t('nothing')), {
+      flush: true, acts: [h('button', { class: 'btn sm', onclick: () => editRoute() }, '+ ' + tx('newRoute'))] }),
+    card(`${tx('checkpoints')} (${cp.length})`, cp.length ? h('ul', { class: 'list' }, cp.map((c) => h('li', { class: 'r', onclick: () => editCheckpoint(c) },
+      h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, c.code), ' ', c.name, c.active ? null : [' ', h('span', { class: 'pill' }, '—')]),
+        h('div', { class: 'xs mut' }, [c.site_code, c.location].filter(Boolean).join(' · ')))))) : h('div', { class: 'empty' }, tx('noCheckpoints')), {
+      flush: true, acts: cp.length ? [h('button', { class: 'btn sm', onclick: () => printCheckpoints(cp.filter((c) => c.active)) }, tx('printQr'))] : [] }),
+    h('div', { class: 'mut sm' }, tx('scanHelp')),
+    sc.length ? card(tx('recentScans'), h('ul', { class: 'list' }, sc.map((s) => h('li', null,
+      h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, s.checkpoint_code), ` ${s.checkpoint_name}`), h('div', { class: 'xs mut' }, s.employee_name)),
+      h('span', { class: 'xs mut' }, fmtDateTime(s.device_time ?? s.scanned_at, lang))))), { flush: true }) : null];
+}
+
+function editCheckpoint(c?: Checkpoint) {
+  const f = { site_id: h('select', { required: true }, fsites.map((s) => opt(s.id, `${s.code} · ${sname(s)}`, s.id === (c?.site_id ?? siteFilter)))),
+    name: h('input', { value: c?.name ?? '', required: true }), location: h('input', { value: c?.location ?? '' }), code: h('input', { value: c?.code ?? '', autocapitalize: 'characters' }) };
+  const active = h('input', { type: 'checkbox', checked: c ? c.active : true });
+  const { close } = sheet(c ? `${t('edit')} · ${c.code}` : tx('newCheckpoint'), [
+    h('div', { class: 'fg' }, field(t('site'), f.site_id), field(tx('cpName'), f.name), field(tx('location'), f.location), field(t('code'), f.code, { help: c ? undefined : tx('autoCode') }),
+      h('label', { class: 'fl chkline' }, active, ' ', t('active')))] as Node[],
+  [c ? h('button', { type: 'button', class: 'btn', onclick: () => printCheckpoints([c]) }, tx('printQr')) : null, h('button', { type: 'submit', class: 'btn p' }, t('save'))] as Node[], async () => {
+    if (!(await mfa())) return;
+    const p: Record<string, unknown> = { id: c?.id ?? '', active: active.checked };
+    for (const [n, el] of Object.entries(f)) p[n] = el.value.trim();
+    try { await rpc('checkpoint_save', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+function editRoute(r?: Route) {
+  const site = h('select', { required: true }, fsites.map((s) => opt(s.id, `${s.code} · ${sname(s)}`, s.id === (r?.site_id ?? siteFilter))));
+  const name = h('input', { value: r?.name ?? '', required: true });
+  const times = h('input', { value: (r?.times ?? ['08:00', '12:00', '16:00', '20:00']).join(', ') });
+  const win = h('input', { type: 'number', min: 10, max: 600, value: r?.window_min ?? 60 });
+  const active = h('input', { type: 'checkbox', checked: r ? r.active : true });
+  const dayBoxes = DAYS.map(([n, k]) => { const b = h('input', { type: 'checkbox', checked: (r?.days ?? [1, 2, 3, 4, 5, 6, 7]).includes(n) }); return [n, b, k] as const; });
+  const cpBox = h('div', { class: 'cpbox' });
+  const drawCps = () => cpBox.replaceChildren(...cps.filter((c) => c.site_id === site.value && c.active).map((c) => h('label', { class: 'chkline' },
+    h('input', { type: 'checkbox', value: c.id, checked: r?.checkpoints.includes(c.id) ?? true }), ` ${c.code} · ${c.name}`)), );
+  site.addEventListener('change', drawCps); drawCps();
+  const { close } = sheet(r ? `${t('edit')} · ${r.name}` : tx('newRoute'), [
+    h('div', { class: 'fg' }, field(t('site'), site), field(t('name'), name), field(tx('roundTimes'), times, { help: tx('timesHelp') }), field(tx('windowMin'), win)),
+    h('div', { class: 'dsec' }, tx('days')), h('div', { class: 'row' }, dayBoxes.map(([, b, k]) => h('label', { class: 'chkline' }, b, ' ', tx(k)))),
+    h('div', { class: 'dsec' }, tx('checkpoints')), cpBox,
+    h('label', { class: 'chkline' }, active, ' ', t('active')),
+  ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await mfa())) return;
+    const p = { id: r?.id ?? '', site_id: site.value, name: name.value.trim(), times: times.value.split(/[,\s]+/).filter(Boolean),
+      window_min: win.value, active: active.checked, days: dayBoxes.filter(([, b]) => b.checked).map(([n]) => n),
+      checkpoints: Array.from(cpBox.querySelectorAll<HTMLInputElement>('input:checked')).map((x) => x.value) };
+    try { await rpc('route_save', { p }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+async function printCheckpoints(list: Checkpoint[]) {
+  printNodes(await Promise.all(list.map(async (c) => h('div', { class: 'cpprint' },
+    h('div', { class: 'cp-site' }, `${c.site_code} · ${c.site_name}`), await qrImg('CP:' + c.code, 'cp-qr'),
+    h('div', { class: 'cp-name' }, c.name), h('div', { class: 'cp-code' }, c.code), c.location ? h('div', { class: 'cp-loc' }, c.location) : null))));
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));
