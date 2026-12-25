@@ -1,7 +1,7 @@
 import { lang } from './shared/i18n';
 
 const en = {
-  autoCode: 'Leave blank to number it for you.', visitors: 'Visitors', keys: 'Keys and cards', patrols: 'Patrols',
+  jobMadeNow: 'Saved. The plan is due, so its job is ready in the field app now.', autoCode: 'Leave blank to number it for you.', visitors: 'Visitors', keys: 'Keys and cards', patrols: 'Patrols',
   vExpected: 'Expected', vIn: 'In the building', vOut: 'Left', vCancelled: 'Cancelled', newVisitor: 'Add visitor', walkIn: 'Check in now',
   vName: 'Visitor name', company: 'Company', phone: 'Phone', purpose: 'Purpose of visit', host: 'Host', visitDate: 'Date',
   checkIn: 'Check in', checkOut: 'Check out', badgeNo: 'Badge number', idChecked: 'ID card checked', printBadge: 'Print badge', cancelVisit: 'Cancel visit',
@@ -32,7 +32,7 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
-  autoCode: 'เว้นว่างเพื่อให้ระบบกำหนดรหัส', visitors: 'ผู้มาติดต่อ', keys: 'กุญแจและบัตร', patrols: 'การตรวจตรา',
+  jobMadeNow: 'บันทึกแล้ว แผนนี้ถึงกำหนด จึงสร้างงานในแอปภาคสนามให้ทันที', autoCode: 'เว้นว่างเพื่อให้ระบบกำหนดรหัส', visitors: 'ผู้มาติดต่อ', keys: 'กุญแจและบัตร', patrols: 'การตรวจตรา',
   vExpected: 'นัดไว้', vIn: 'อยู่ในอาคาร', vOut: 'ออกแล้ว', vCancelled: 'ยกเลิก', newVisitor: 'เพิ่มผู้มาติดต่อ', walkIn: 'ลงทะเบียนเข้าเลย',
   vName: 'ชื่อผู้มาติดต่อ', company: 'บริษัท', phone: 'โทรศัพท์', purpose: 'วัตถุประสงค์', host: 'ผู้ที่มาพบ', visitDate: 'วันที่',
   checkIn: 'ลงเวลาเข้า', checkOut: 'ลงเวลาออก', badgeNo: 'หมายเลขบัตรผู้มาติดต่อ', idChecked: 'ตรวจบัตรประชาชนแล้ว', printBadge: 'พิมพ์บัตร', cancelVisit: 'ยกเลิกการนัด',

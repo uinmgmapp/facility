@@ -281,7 +281,7 @@ function editPlan(p?: Plan, pre: { site_id?: string; asset_id?: string } = {}) {
     if (!(await mfa())) return;
     const body: Record<string, unknown> = { id: p?.id ?? '', active: active.checked };
     for (const [k, el] of Object.entries(f)) body[k] = el.value.trim();
-    try { await rpc('admin_save_plan', { p: body }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+    try { const r = await rpc<{ jobs_made?: number }>('admin_save_plan', { p: body }); close(); toast(r?.jobs_made ? tx('jobMadeNow') : tx('saved')); await refresh(); } catch { /* shown */ }
   });
 }
 
