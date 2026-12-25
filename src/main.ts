@@ -656,7 +656,7 @@ function patrolsView() {
     : card(null, sc.length ? h('ul', { class: 'list' }, sc.map((s) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, s.checkpoint_code), ` ${s.checkpoint_name}`), h('div', { class: 'xs mut' }, s.employee_name)),
       h('span', { class: 'xs mut' }, fmtDateTime(s.device_time ?? s.scanned_at, lang))))) : h('div', { class: 'empty' }, t('nothing')), { flush: true });
-  return [searchBar(true), strip, body];
+  return [strip, searchBar(true), body];
 }
 
 function editCheckpoint(c?: Checkpoint) {
