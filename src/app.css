@@ -1,0 +1,13 @@
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters input,.filters select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);min-width:0}
+.filters input{flex:1 1 220px}
+button.kpi{text-align:left;cursor:pointer;font:inherit;color:inherit}
+button.kpi:hover{border-color:var(--acc-line)}
+.kpi.red .v{color:var(--red)}.kpi.red{box-shadow:inset 3px 0 0 var(--red)}
+progress{display:block;width:100%;max-width:280px;height:6px;margin-top:6px;accent-color:var(--acc)}
+.list li .row{display:flex;gap:6px;flex-shrink:0}
+.lvhd{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid var(--line)}
+.list li .row{display:flex;gap:6px;flex-shrink:0}
+.photos{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.photos img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+td.bad{color:var(--red);font-weight:600}
