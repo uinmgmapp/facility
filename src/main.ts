@@ -54,7 +54,9 @@ const OPEN = ['open', 'in_progress', 'on_hold'];
 
 const root = document.getElementById('app')!;
 let me: Whoami;
-let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'dashboard';
+/** The page in the address: Self/Team in the menu opens the overview, shown as #team (old #dashboard links still work). */
+const hashKey = () => { const k = location.hash.slice(1); return k === 'team' ? 'dashboard' : k; };
+let tab: Tab = (TABS as readonly string[]).includes(hashKey()) ? hashKey() as Tab : 'dashboard';
 let fsites: FSite[] = [], equip: Equip[] = [], plans: Plan[] = [], checklists: Checklist[] = [], jobs: Job[] = [], people: Person[] = [];
 let siteOpen: FSite | null = null;
 type SiteDet = { id: string; code: string; name: string; name_th: string | null; site_type: string | null; status: string; active: boolean; unit_name: string | null;
@@ -85,7 +87,7 @@ const everyKey = (u: string) => ({ day: 'unitDay', week: 'unitWeek', month: 'uni
 const prioKey = (p: string) => ({ low: 'pLow', normal: 'pNormal', high: 'pHigh', urgent: 'pUrgent' } as Record<string, Key>)[p] ?? 'pNormal';
 const jobPill = (j: Job) => h('span', { class: `pill ${j.status === 'closed' ? 'grn' : j.status === 'done' ? 'blu' : j.status === 'cancelled' ? '' : isOver(j) ? 'red' : 'amb'}` },
   isOver(j) ? tx('overdue') : t(`wo_${j.status}` as Key));
-const goTab = (k: Tab) => { tab = k; siteOpen = null; planOpen = null; history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; siteOpen = null; planOpen = null; history.replaceState(null, '', '#' + (k === 'dashboard' ? 'team' : k)); render(); };
 const kpi = (v: number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const toCheck = () => jobs.filter((j) => j.status === 'done' && j.completed_by !== me.employee?.id);
