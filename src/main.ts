@@ -87,7 +87,7 @@ const everyKey = (u: string) => ({ day: 'unitDay', week: 'unitWeek', month: 'uni
 const prioKey = (p: string) => ({ low: 'pLow', normal: 'pNormal', high: 'pHigh', urgent: 'pUrgent' } as Record<string, Key>)[p] ?? 'pNormal';
 const jobPill = (j: Job) => h('span', { class: `pill ${j.status === 'closed' ? 'grn' : j.status === 'done' ? 'blu' : j.status === 'cancelled' ? '' : isOver(j) ? 'red' : 'amb'}` },
   isOver(j) ? tx('overdue') : t(`wo_${j.status}` as Key));
-const goTab = (k: Tab) => { tab = k; siteOpen = null; planOpen = null; history.replaceState(null, '', '#' + (k === 'dashboard' ? 'team' : k)); render(); };
+const goTab = (k: Tab) => { tab = k; siteOpen = null; planOpen = null; history.replaceState(null, '', '#' + k); render(); };
 const kpi = (v: number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const toCheck = () => jobs.filter((j) => j.status === 'done' && j.completed_by !== me.employee?.id);
