@@ -1,7 +1,7 @@
 import './shared/fonts';
 import './shared/styles.css';
 import './app.css';
-import { sb, whoami, errText, type Whoami } from './shared/supabase';
+import { sb, whoami, errText, type Whoami, can } from './shared/supabase';
 import { requireSession, ensureMfa, signOut, notice } from './shared/auth';
 import { h, mount, toast, fmtDate, fmtDateTime } from './shared/ui';
 import { t, lang, type Key } from './shared/i18n';
@@ -152,15 +152,20 @@ async function loadAll() {
 }
 async function refresh() { await loadAll(); render(); }
 
+// what the person may do here (Admin > Users Management > Roles & rights)
+const may = (r: string) => can(me, 'facility', r);
+const newRight = (): string | null => (tab === 'plans' ? 'pm.edit' : tab === 'visitors' ? null : tab === 'keys' ? 'key.edit' : tab === 'patrols' ? 'patrol.edit'
+  : tab === 'stock' ? 'stock.items' : tab === 'archive' ? 'archive.edit' : 'work.manage');
+
 function render() {
   const waiting = toCheck().length + stockReqs.filter((r) => r.status === 'pending').length + destroyWaiting().length;
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'facility', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: planOpen ? `${planOpen.site_code} · ${planOpen.name}` : siteOpen ? `${siteOpen.code} · ${sname(siteOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
-    acts: [h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
+    acts: [newRight() === null || may(newRight()!) ? h('button', { class: 'btn p', onclick: () => (tab === 'plans' ? editPlan() : tab === 'visitors' ? editVisitor() : tab === 'keys' ? editKey()
       : tab === 'patrols' ? (pTab === 'routes' ? editRoute() : editCheckpoint()) : tab === 'stock' ? editItem() : tab === 'archive' ? editBox() : newJob()) }, '+ ' + (tab === 'plans' ? t('add') : tab === 'visitors' ? tx('newVisitor') : tab === 'keys' ? tx('newKey')
-      : tab === 'patrols' ? (pTab === 'routes' ? tx('newRoute') : tx('newCheckpoint')) : tab === 'stock' ? tx('newItem') : tab === 'archive' ? tx('newBox') : t('newJob')))],
+      : tab === 'patrols' ? (pTab === 'routes' ? tx('newRoute') : tx('newCheckpoint')) : tab === 'stock' ? tx('newItem') : tab === 'archive' ? tx('newBox') : t('newJob'))) : null].filter(Boolean) as Node[],
     tabs: TABS.filter((k) => !SIDE.includes(k)).map((k) => ({ key: k, label: tx(k), icon: k === 'archive' ? 'box' : undefined, onclick: () => goTab(k) })),
   });
   mount(view, planOpen ? planView(planOpen) : siteOpen ? siteView(siteOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'sites' ? sitesView()
