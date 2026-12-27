@@ -114,9 +114,9 @@ async function loadAll() {
     sb.rpc('fac_sites'),
     sb.from('assets').select('id, code, name, name_th, site_id, site_name, location, make, model, serial_no, criticality, status, asset_type, group_code')
       .eq('group_code', 'GA').neq('status', 'retired').order('code').limit(5000),
-    sb.from('pm_plans').select('*').order('next_due'),
-    sb.from('checklists').select('*').order('name'),
-    sb.from('work_orders').select('*').or(`status.in.(open,in_progress,on_hold,done),updated_at.gte.${since}`).order('created_at', { ascending: false }).limit(1000),
+    sb.from('pm_plans').select('*').eq('team', 'facility').order('next_due'),
+    sb.from('checklists').select('*').eq('team', 'facility').order('name'),
+    sb.from('work_orders').select('*').eq('team', 'facility').or(`status.in.(open,in_progress,on_hold,done),updated_at.gte.${since}`).order('created_at', { ascending: false }).limit(1000),
     sb.rpc('fac_people'),
     sb.from('visitors').select('*').or(`expected_on.eq.${vDay},status.in.(expected,in)`).order('expected_on').order('created_at').limit(1000),
     sb.from('keys').select('*').order('code').limit(5000),
