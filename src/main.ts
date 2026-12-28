@@ -35,7 +35,7 @@ type LeaverKey = { issue_id: string; key_code: string; key_label: string; employ
 type Checkpoint = { id: string; site_id: string; site_code: string; site_name: string; code: string; name: string; location: string | null; active: boolean };
 type Route = { id: string; site_id: string; site_code: string; site_name: string; name: string; checkpoints: string[]; times: string[]; days: number[]; window_min: number; active: boolean };
 type Round = { route_id: string; route_name: string; site_id: string; site_code: string; site_name: string; round_at: string; starts: string; ends: string; total: number; scanned: number; state: 'done' | 'missed' | 'now' | 'later' };
-type Scan = { id: string; checkpoint_code: string; checkpoint_name: string; site_id: string; employee_name: string; scanned_at: string; device_time: string | null };
+type Scan = { id: string; checkpoint_code: string; checkpoint_name: string; site_id: string; employee_name: string; scanned_at: string; device_time: string | null; note: string | null; abnormal: boolean };
 type Emp = { id: string; full_name: string };
 type StockItem = { id: string; code: string; name: string; name_th: string | null; category: string; variant: string | null; unit: string; min_qty: number;
   can_request: boolean; active: boolean; note: string | null; on_hand: number | null };
@@ -124,7 +124,7 @@ async function loadAll() {
     sb.from('checkpoints').select('*').order('code'),
     sb.from('patrol_routes').select('*').order('name'),
     sb.rpc('patrol_today'),
-    sb.from('patrol_scans').select('id, checkpoint_code, checkpoint_name, site_id, employee_name, scanned_at, device_time').order('scanned_at', { ascending: false }).limit(50),
+    sb.from('patrol_scans').select('id, checkpoint_code, checkpoint_name, site_id, employee_name, scanned_at, device_time, note, abnormal').order('scanned_at', { ascending: false }).limit(50),
     sb.rpc('fac_staff'),
     sb.from('stock_items').select('*').order('category').order('name').order('variant'),
     sb.from('stock_levels').select('item_id, site_id, site_code, on_hand'),
@@ -692,7 +692,8 @@ function patrolsView() {
         h('button', { class: 'btn sm', onclick: () => editCheckpoint() }, '+ ' + tx('newCheckpoint'))].filter(Boolean) as Node[] }),
       h('div', { class: 'mut sm' }, tx('scanHelp'))]
     : card(null, sc.length ? h('ul', { class: 'list' }, sc.map((s) => h('li', null,
-      h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, s.checkpoint_code), ` ${s.checkpoint_name}`), h('div', { class: 'xs mut' }, s.employee_name)),
+      h('div', { class: 'grow' }, h('div', null, h('span', { class: 'ref' }, s.checkpoint_code), ` ${s.checkpoint_name}`), h('div', { class: 'xs mut' }, s.employee_name), s.note ? h('div', { class: 'xs' }, s.note) : null),
+      s.abnormal ? h('span', { class: 'pill red' }, t('cpAbnormal')) : null,
       h('span', { class: 'xs mut' }, fmtDateTime(s.device_time ?? s.scanned_at, lang))))) : h('div', { class: 'empty' }, t('nothing')), { flush: true });
   return [strip, searchBar(true), body];
 }
