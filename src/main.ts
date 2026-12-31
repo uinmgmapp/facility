@@ -1,7 +1,7 @@
 import './shared/fonts';
 import './shared/styles.css';
 import './app.css';
-import { sb, whoami, errText, type Whoami, can } from './shared/supabase';
+import { sb, whoami, errText, type Whoami, can, owners, keptIn } from './shared/supabase';
 import { requireSession, ensureMfa, signOut, notice } from './shared/auth';
 import { h, mount, toast, fmtDate, fmtDateTime } from './shared/ui';
 import { t, lang, type Key } from './shared/i18n';
@@ -108,7 +108,10 @@ async function start() {
   render();
 }
 
+let own: Record<string, string> = {};
+
 async function loadAll() {
+  own = await owners();
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const [s, e, p, c, j, pp, vi, ky, lk, cp, ro, rd, sc, em, si, sl, sr, sm, lo, sd, bx, ln, dh, un, fp, fn] = await Promise.all([
     sb.rpc('fac_sites'),
@@ -236,6 +239,7 @@ function siteView(s: FSite) {
   const open = jb.filter((j) => OPEN.includes(j.status) || j.status === 'done'), closed = jb.filter((j) => !open.includes(j)).slice(0, 15);
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { siteOpen = null; render(); } }, '← ' + tx('back')),
+      own.sites === 'facility' && may('site.edit') ? h('button', { class: 'btn', onclick: () => siteCoreForm(s.id) }, lang === 'th' ? 'แก้ไขข้อมูลสถานที่' : 'Edit site') : null,
       h('button', { class: 'btn', onclick: () => newJob({ site_id: s.id }) }, '+ ' + t('newJob')),
       h('button', { class: 'btn', onclick: () => editPlan(undefined, { site_id: s.id }) }, '+ ' + tx('planFor'))),
     h('div', { class: 'kpis' }, kpi(s.equipment, tx('kpiEquip')), kpi(s.open_jobs, tx('kpiOpen')), kpi(s.overdue, tx('kpiOverdue'), s.overdue ? 'red' : ''),
@@ -266,7 +270,7 @@ function equipList(list: Equip[]) {
   return h('ul', { class: 'list' }, list.map((e) => {
     const pl = plans.filter((p) => p.asset_id === e.id && p.active);
     const open = jobs.filter((j) => j.asset_id === e.id && OPEN.includes(j.status));
-    return h('li', null,
+    return h('li', { class: own.assets === 'facility' && may('pm.edit') ? 'r' : '', onclick: (ev: Event) => { if ((ev.target as HTMLElement).closest('button,a')) return; if (own.assets === 'facility' && may('pm.edit')) equipForm(e); } },
       h('div', { class: 'grow' },
         h('div', null, h('span', { class: 'ref' }, e.code), ' ', sname(e), e.status === 'out_of_service' ? [' ', h('span', { class: 'pill red' }, tx('outOfService'))] : null),
         h('div', { class: 'xs mut' }, [e.asset_type, e.site_name, e.location, [e.make, e.model].filter(Boolean).join(' '),
@@ -281,8 +285,12 @@ function equipmentView() {
   const ql = q.toLowerCase();
   const list = equip.filter((e) => (!siteFilter || e.site_id === siteFilter)
     && (!ql || [e.code, e.name, e.name_th, e.asset_type, e.site_name, e.serial_no, e.model].some((v) => v && v.toLowerCase().includes(ql))));
-  return [searchBar(true), card(`${tx('equipment')} (${list.length})`, list.length ? equipList(list) : h('div', { class: 'empty' }, tx('noEquip')), {
-    flush: true, acts: [h('a', { class: 'btn sm', href: '../assets/#register' }, tx('openAssets'))],
+  // equipment belongs to Assets while it is on; Facility keeps it only while Assets is off
+  const mine = own.assets === 'facility' && may('pm.edit');
+  return [own.assets === 'assets' ? h('div', { class: 'banner info' }, keptIn('assets', lang)) : null, searchBar(true),
+    card(`${tx('equipment')} (${list.length})`, list.length ? equipList(list) : h('div', { class: 'empty' }, tx('noEquip')), {
+    flush: true, acts: mine ? [h('button', { class: 'btn sm p', onclick: () => equipForm() }, '+ ' + (lang === 'th' ? 'เพิ่มอุปกรณ์' : 'Add equipment'))]
+      : own.assets === 'assets' ? [h('a', { class: 'btn sm', href: '../assets/#register' }, tx('openAssets'))] : [],
   })];
 }
 
@@ -925,7 +933,8 @@ function siteListView() {
   const chips = h('div', { class: 'chips' }, ([['act', tx('stActive')], ['', tx('all')], ['closed', tx('stClosed')]] as [string, string][]).map(([k, l]) =>
     h('button', { class: 'chip' + (sFilt.st === k ? ' on' : ''), onclick: () => { sFilt.st = k; render(); } }, l)));
   return [
-    h('div', { class: 'banner info' }, tx('sitesShared'), ' ', h('a', { href: '../admin/#sites' }, tx('openAdminSites'))),
+    own.sites === 'facility' ? (may('site.edit') ? h('div', { class: 'row' }, h('button', { class: 'btn p', onclick: () => siteCoreForm() }, '+ ' + (lang === 'th' ? 'เพิ่มสถานที่' : 'Add site'))) : null)
+      : h('div', { class: 'banner info' }, keptIn(own.sites ?? 'hr', lang)),
     bar, chips,
     card(`${tx('sites')} (${rows.length})`, rows.length ? h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, [t('code'), tx('siteName'), tx('siteType'), tx('province'), tx('criticality'), tx('kpiEquip'), tx('map'), tx('status')].map((x) => h('th', null, x)))),
@@ -1323,3 +1332,56 @@ function showPin(x: FPin) {
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));
+
+
+// ---------- sites and equipment kept here (owner rule, 12-31) ----------
+/** Add or change a site's main record while Facility keeps sites (HR, Assets and Admin then show them read-only). */
+async function siteCoreForm(id?: string) {
+  const th = lang === 'th';
+  const cur = id ? ((await sb.from('sites').select('*').eq('id', id).maybeSingle()).data as Record<string, string | number | null> | null) : null;
+  const v = (k: string) => (cur?.[k] ?? '') as string;
+  const f = {
+    code: h('input', { value: v('code'), placeholder: 'SITE-001' }), name: h('input', { required: true, value: v('name') }), name_th: h('input', { value: v('name_th') }),
+    site_type: h('input', { value: v('site_type') }), status: h('select', null, ['Active', 'Closed'].map((x) => opt(x, x, (v('status') || 'Active') === x))),
+    unit_id: h('select', null, opt('', t('none'), !v('unit_id')), units.map((u) => opt(u.id, u.name, u.id === v('unit_id')))),
+    address: h('textarea', { rows: 2 }, v('address')), province: h('input', { value: v('province') }), postcode: h('input', { value: v('postcode') }),
+    country: h('input', { value: v('country') || 'Thailand' }), lat: h('input', { type: 'number', step: 'any', value: v('lat') }), lng: h('input', { type: 'number', step: 'any', value: v('lng') }),
+    radius_m: h('input', { type: 'number', min: '20', max: '5000', value: v('radius_m') || '150' }),
+  };
+  const { close } = sheet(id ? `${th ? 'แก้ไข' : 'Edit'} · ${v('code')}` : (th ? 'เพิ่มสถานที่' : 'Add site'), [h('div', { class: 'fg' },
+    field(t('code'), f.code), field(tx('status'), f.status), field(tx('siteName'), f.name), field(th ? 'ชื่อ (ไทย)' : 'Name (Thai)', f.name_th),
+    field(tx('siteType'), f.site_type), field(th ? 'หน่วยงาน' : 'Department', f.unit_id), field(th ? 'ที่อยู่' : 'Address', f.address, { full: true }),
+    field(tx('province'), f.province), field(th ? 'รหัสไปรษณีย์' : 'Postcode', f.postcode), field(th ? 'ประเทศ' : 'Country', f.country),
+    field(th ? 'ละติจูด' : 'Latitude', f.lat), field(th ? 'ลองจิจูด' : 'Longitude', f.lng), field(th ? 'รัศมีลงเวลา (เมตร)' : 'Clock-in radius (m)', f.radius_m))],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await ensureMfa(root, () => render()))) return;
+    const p: Record<string, string> = { id: id ?? '' };
+    for (const [k, el] of Object.entries(f)) p[k] = el.value.trim();
+    try { await rpc('fac_site_core_save', { p }); } catch { return; }
+    close(); toast(tx('saved')); await refresh();
+  });
+}
+
+/** Add or change equipment while Assets is off (group GA). */
+function equipForm(e?: Equip) {
+  const th = lang === 'th';
+  const f = {
+    code: h('input', { value: e?.code ?? '', placeholder: th ? 'เว้นว่างเพื่อออกเลขอัตโนมัติ' : 'Leave blank for the next number' }), name: h('input', { required: true, value: e?.name ?? '' }),
+    name_th: h('input', { value: e?.name_th ?? '' }), asset_type: h('input', { value: e?.asset_type ?? '' }),
+    site_id: h('select', null, opt('', t('none'), !e?.site_id), fsites.map((x) => opt(x.id, `${x.code} · ${sname(x)}`, x.id === e?.site_id))), location: h('input', { value: e?.location ?? '' }),
+    make: h('input', { value: e?.make ?? '' }), model: h('input', { value: e?.model ?? '' }), serial_no: h('input', { value: e?.serial_no ?? '' }),
+    criticality: h('select', null, ['low', 'medium', 'high', 'critical'].map((x) => opt(x, x, x === (e?.criticality ?? 'medium')))),
+    status: h('select', null, [['active', th ? 'ใช้งาน' : 'In use'], ['out_of_service', tx('outOfService')], ['retired', th ? 'ปลดระวาง' : 'Retired']].map(([x, l]) => opt(x, l, x === (e?.status ?? 'active')))),
+  };
+  const { close } = sheet(e ? `${th ? 'แก้ไข' : 'Edit'} · ${e.code}` : (th ? 'เพิ่มอุปกรณ์' : 'Add equipment'), [h('div', { class: 'fg' },
+    field(t('code'), f.code), field(th ? 'ประเภท' : 'Type', f.asset_type), field(t('name'), f.name), field(th ? 'ชื่อ (ไทย)' : 'Name (Thai)', f.name_th),
+    field(t('site'), f.site_id), field(th ? 'ตำแหน่ง' : 'Location', f.location), field(th ? 'ยี่ห้อ' : 'Make', f.make), field(th ? 'รุ่น' : 'Model', f.model),
+    field(th ? 'หมายเลขซีเรียล' : 'Serial no.', f.serial_no), field(tx('criticality'), f.criticality), field(tx('status'), f.status))],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await ensureMfa(root, () => render()))) return;
+    const p: Record<string, string> = { id: e?.id ?? '' };
+    for (const [k, el] of Object.entries(f)) p[k] = el.value.trim();
+    try { await rpc('app_equipment_save', { p_app: 'facility', p }); } catch { return; }
+    close(); toast(tx('saved')); await refresh();
+  });
+}
